@@ -47,13 +47,29 @@ sh simulador/rodar.sh
 A assinatura das mensagens no simulador é um hash simples (`stubs/mbedtls/md.h`), não o HMAC-SHA256
 da placa: o que se testa é que mensagem alterada ou repetida é recusada.
 
-## Ver as páginas sem placa
+## Ver e demonstrar as páginas sem placa
 
 ```bash
-node simulador/paginas/montar.js     # monta as páginas a partir dos .h e confere o JavaScript
-node simulador/paginas/servidor.js   # portaria em http://localhost:8471, porta A em http://localhost:8472
+node simulador/paginas/servidor.js
 ```
 
-O servidor imita a API da placa com dados de exemplo (uma porta em alarme, uma placa sem
-comunicação, um botão travado) para ver todos os estados da página.
-Contas de teste: `admin` / `interlock123` (admin) e `joao` / `123456` (usuário).
+Monta as páginas a partir dos `.h` e sobe as 3 placas: portaria em <http://localhost:8471>, porta A em
+<http://localhost:8472> e porta B em <http://localhost:8473>. O login vale nas 3. Contas de teste:
+`admin` / `interlock123` (admin) e `joao` / `123456` (usuário).
+
+O servidor responde como o firmware, com as mesmas regras do intertravamento: as portas começam
+fechadas, liberam, contam o tempo, travam de novo e bloqueiam a outra enquanto isso. Valem os tempos e
+as regras salvos em Funcionamento. O que na vida real é físico fica no quadro **Simulação**, no menu
+lateral, que só existe neste servidor:
+
+| Botão | O que simula |
+|---|---|
+| Pessoa na porta | O sensor: empurrar abre a porta e fechar faz ela travar, como na placa |
+| Leitor facial | O facial da porta pedindo a abertura |
+| Placa desligada | A porta para de comunicar e a página dela para de responder |
+| Chave do bypass | A chave física na portaria |
+
+Porta aberta além do tempo do alarme liga o buzzer (para ver mais rápido, use 5 s em Funcionamento,
+na página da porta). Tudo fica na memória: reiniciar o servidor volta as portas e as contas ao começo.
+
+`node simulador/paginas/montar.js` só monta as páginas e confere o JavaScript.

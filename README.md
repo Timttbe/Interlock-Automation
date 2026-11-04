@@ -355,7 +355,8 @@ Wi-Fi, default times, relock-on-close (`TRAVAR_AO_FECHAR`), intermittent buzzer
   `pio test -e testes` on any ESP32 connected by USB, or `pio test -e testes_pc` on a PC with gcc.
 - **Simulator** ([`simulador/`](simulador/README.md)): runs the real firmware of the three boards on
   the PC over a simulated network with packet loss, reboots, attacks, clock overflow and account
-  copying (21 scenarios). Also builds the web pages for viewing in a browser without hardware.
+  copying (21 scenarios). It also has a test server that runs the web pages without hardware, with
+  working doors, for demos.
 
 ---
 
