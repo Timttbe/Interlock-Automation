@@ -2,29 +2,30 @@
 // Parte da página só da portaria (ver pagina_comum.h).
 
 static const char CORPO_PORTEIRO[] = R"HTML(
+<section data-pagina="painel">
+<div class="cabeca"><div><h1>Painel</h1><p id="subPainel">Portaria</p></div>
+<div class="acoes"><button class="sec" id="btnBypass">Ligar bypass pela página</button></div></div>
+<div class="blocos" id="blocos"></div>
 <div class="grade">
 <div class="card"><h3>Porta A</h3>
-<div id="estA" class="estado est-off">...</div><div id="detA"></div>
-<button class="abrir" data-porta="A">ABRIR PORTA A</button><div class="res" id="resA"></div></div>
+<div id="estA" class="estado n-mudo">...</div><div id="detA"></div>
+<button class="abrir" data-porta="A">Abrir Porta A</button><div class="res" id="resA"></div></div>
 <div class="card"><h3>Porta B</h3>
-<div id="estB" class="estado est-off">...</div><div id="detB"></div>
-<button class="abrir" data-porta="B">ABRIR PORTA B</button><div class="res" id="resB"></div></div>
+<div id="estB" class="estado n-mudo">...</div><div id="detB"></div>
+<button class="abrir" data-porta="B">Abrir Porta B</button><div class="res" id="resB"></div></div>
 </div>
-
-<h2>Bypass</h2>
-<div class="card">
-<div id="bypassEstado" class="estado est-off">BYPASS</div>
-<div id="bypassInfo"></div>
-<button class="sec" id="btnBypass">Ligar bypass pela página</button>
-<div class="dica">Com o bypass ligado (pela chave ou pela página), as duas portas podem abrir ao mesmo tempo. O bypass da página desliga se a portaria reiniciar.</div>
+<h2>Bypass e entradas</h2>
+<div class="grade topo">
+<div class="card"><h3>Bypass</h3><div id="bypassInfo"></div>
+<div class="dica">Com o bypass ligado (pela chave ou pela página), as duas portas podem abrir ao mesmo tempo. O bypass da página desliga se a portaria reiniciar.</div></div>
+<div class="card"><h3>Entradas e saídas</h3><div id="entradas"></div></div>
 </div>
+</section>
 
-<h2>Entradas e saídas</h2>
-<div class="card" id="entradas"></div>
-
-<h2>Funcionamento</h2>
-<form class="card" id="formOp">
-<label>Quando uma porta está sem comunicação com a portaria
+<section data-pagina="funcionamento" hidden>
+<div class="cabeca"><div><h1>Funcionamento</h1><p>Regra da portaria para o intertravamento.</p></div></div>
+<form class="card estreito" id="formOp">
+<label style="margin-top:0">Quando uma porta está sem comunicação com a portaria
 <select name="semComunicacao">
 <option value="1">Liberar a outra porta mesmo assim</option>
 <option value="0">Bloquear a outra porta</option>
@@ -32,9 +33,11 @@ static const char CORPO_PORTEIRO[] = R"HTML(
 <div class="dica">Tempo de abertura, tempo do alarme e a regra para quando a própria porta fica sem a portaria ficam na página de cada porta.</div>
 <button>Salvar</button>
 </form>
+</section>
 
-<h2>Contas</h2>
-<div class="grade">
+<section data-pagina="contas" hidden>
+<div class="cabeca"><div><h1>Contas</h1><p>Quem pode entrar nas páginas das 3 placas.</p></div></div>
+<div class="grade topo">
 <div class="card so-admin"><h3>Contas</h3>
 <div id="listaContas"></div>
 <form id="formNovaConta" autocomplete="off">
@@ -50,13 +53,19 @@ static const char CORPO_PORTEIRO[] = R"HTML(
 <button>Trocar minha senha</button>
 </form>
 </div>
+</section>
 )HTML";
 
 static const char JS_PORTEIRO[] = R"JS(
 const MODOS={C:'com a portaria',P:'sem a portaria',I:'isolada'};
 function rapido(){return !!(E&&E.portaria&&E.portaria.portas.some(p=>p.resultado&&p.resultado.aguardando))}
 function desenhar(e){
-  const pt=e.portaria;
+  const pt=e.portaria,tocando=pt.portas.filter(p=>p.buzzer).map(p=>p.nome),placas=e.pares.filter(x=>x.eu||x.online).length;
+  $('#blocos').innerHTML=
+    bloco('Bypass',pt.bypass?'Ligado':'Desligado',pt.chave&&pt.virtual?'pela chave e pela página':pt.chave?'pela chave':pt.virtual?'pela página':'só uma porta por vez',pt.bypass?'aviso':'ok','cadeado')+
+    bloco('Buzzer',tocando.length?'Tocando':'Desligado',tocando.length?tocando.join(' e '):'nenhuma porta em alarme',tocando.length?'perigo':'ok','sino')+
+    bloco('Placas',placas+' de '+e.pares.length,placas===e.pares.length?'todas comunicando':'alguma sem comunicação',placas===e.pares.length?'ok':'perigo','placa')+
+    blocoWifi(e);
   pt.portas.forEach(p=>{
     const L=p.letra;
     mostrarSituacao($('#est'+L),p);
@@ -65,8 +74,6 @@ function desenhar(e){
       linha('Buzzer',p.buzzer?pill('TOCANDO','perigo'):'desligado')+
       linha('Funcionando',esc(MODOS[p.modo]||p.modo))+permissao;
     mostrarResultado($('#res'+L),p.resultado)});
-  const be=$('#bypassEstado');
-  be.className='estado '+(pt.bypass?'est-liberada':'est-fechada');be.textContent='BYPASS '+(pt.bypass?'LIGADO':'DESLIGADO');
   $('#bypassInfo').innerHTML=linha('Chave',pt.chave?pill('ligada','aviso'):'desligada')+linha('Pela página',pt.virtual?pill('ligado','aviso'):'desligado');
   const b=$('#btnBypass');b.textContent=pt.virtual?'Desligar bypass da página':'Ligar bypass pela página';b.className=pt.virtual?'':'sec';
   $('#entradas').innerHTML=listaES(pt.entradas)+listaES(pt.saidas);
@@ -82,8 +89,8 @@ function desenharContas(c){
   contasDesenhadas=chave;
   $('#listaContas').innerHTML=c.lista.map(x=>linha(x.nome,
     (x.admin?pill('admin','aviso'):pill('usuário'))+
-    '<button type="button" class="sec pequeno" data-senha="'+esc(x.nome)+'">Nova senha</button>'+
-    (x.admin?'':'<button type="button" class="perigo pequeno" data-apagar="'+esc(x.nome)+'">Apagar</button>'))).join('')+
+    ' <button type="button" class="sec pequeno" data-senha="'+esc(x.nome)+'">Nova senha</button>'+
+    (x.admin?'':' <button type="button" class="perigo pequeno" data-apagar="'+esc(x.nome)+'">Apagar</button>'))).join('')+
     '<div class="dica">'+c.total+' de '+c.max+' contas</div>'}
 $('#listaContas').onclick=ev=>{
   const b=ev.target.closest('button');if(!b)return;

@@ -2,22 +2,26 @@
 // Parte da página só da porta (ver pagina_comum.h).
 
 static const char CORPO_PORTA[] = R"HTML(
-<div class="grade">
-<div class="card">
-<div id="estado" class="estado est-off">...</div>
+<section data-pagina="painel">
+<div class="cabeca"><div><h1>Painel</h1><p id="subPainel">Porta</p></div></div>
+<div class="blocos" id="blocos"></div>
+<div class="grade topo">
+<div class="card"><h3 id="nomePorta">Porta</h3>
+<div id="estado" class="estado n-mudo">...</div>
 <div id="detalhes"></div>
-<button class="abrir" id="btnAbrir">ABRIR</button>
+<button class="abrir" id="btnAbrir">Abrir</button>
 <div class="res" id="resultado"></div>
 </div>
 <div class="card"><h3>Comunicação</h3><div id="comunicacao"></div></div>
 </div>
-
 <h2>Entradas e saídas</h2>
 <div class="card" id="entradas"></div>
+</section>
 
-<h2>Funcionamento</h2>
-<form class="card" id="formOp">
-<label>Tempo de abertura (segundos)<input name="tempoAbertura" type="number" min="1" max="60" required></label>
+<section data-pagina="funcionamento" hidden>
+<div class="cabeca"><div><h1>Funcionamento</h1><p>Tempos e regra desta porta.</p></div></div>
+<form class="card estreito" id="formOp">
+<label style="margin-top:0">Tempo de abertura (segundos)<input name="tempoAbertura" type="number" min="1" max="60" required></label>
 <label>Buzzer na portaria com a porta aberta há mais de (segundos)<input name="tempoAlarme" type="number" min="5" max="3600" required></label>
 <label>Sem a portaria e sem notícia da outra porta
 <select name="semComunicacao">
@@ -27,22 +31,30 @@ static const char CORPO_PORTA[] = R"HTML(
 <div class="dica">Com a portaria fora do ar, mas a outra porta comunicando, as duas portas continuam se respeitando sozinhas.</div>
 <button>Salvar</button>
 </form>
+</section>
 
-<h2>Contas</h2>
-<div class="card"><div id="contasInfo"></div>
+<section data-pagina="contas" hidden>
+<div class="cabeca"><div><h1>Contas</h1><p>Quem pode entrar na página desta porta.</p></div></div>
+<div class="card estreito"><div id="contasInfo"></div>
 <div class="dica">As contas são criadas e editadas na página da portaria; esta porta recebe uma cópia e a usa mesmo sem comunicação.</div></div>
+</section>
 )HTML";
 
 static const char JS_PORTA[] = R"JS(
 const MODOS={C:'com a portaria',P:'sem a portaria: decide com a outra porta',I:'isolada: sem a portaria e sem a outra porta'};
 function rapido(){return !!(E&&E.porta&&E.porta.pedido)}
 function desenhar(e){
-  const p=e.porta;
+  const p=e.porta,o=p.outra;
+  $('#blocos').innerHTML=
+    bloco('Portaria',p.portaria?'OK':'Sem sinal',MODOS[p.modo]||p.modo,p.portaria?'ok':'perigo','placa')+
+    bloco(o.nome,!o.comunicando?'Sem sinal':o.aberta?'Aberta':o.liberada?'Liberada':'Fechada',o.comunicando?'comunicando':'sem comunicação',!o.comunicando?'perigo':o.aberta||o.liberada?'aviso':'ok','porta')+
+    bloco('Bypass',!p.portaria?'-':p.bypass?'Ligado':'Desligado',p.portaria?'informado pela portaria':'desconhecido',p.portaria&&p.bypass?'aviso':'','cadeado')+
+    blocoWifi(e);
+  $('#nomePorta').textContent=e.nome;
   mostrarSituacao($('#estado'),p);
   $('#detalhes').innerHTML=linhasPorta(p)+linha('Sinaleira',p.sinaleira?'acesa':'apagada');
-  const b=$('#btnAbrir');b.disabled=p.pedido;b.textContent=p.pedido?'PEDINDO À PORTARIA...':'ABRIR';
+  const b=$('#btnAbrir');b.disabled=p.pedido;b.textContent=p.pedido?'Pedindo à portaria...':'Abrir '+e.nome;
   mostrarResultado($('#resultado'),p.resultado);
-  const o=p.outra;
   $('#comunicacao').innerHTML=
     linha('Funcionando',esc(MODOS[p.modo]||p.modo))+
     linha('Portaria',p.portaria?pill('comunicando','ok'):pill('sem comunicação','perigo'))+

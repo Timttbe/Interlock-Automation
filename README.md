@@ -2,7 +2,7 @@
 
 ![Main Device](https://img.shields.io/badge/Platform-ESP32-blue?logo=espressif)
 ![Framework](https://img.shields.io/badge/Framework-Arduino%20%2B%20PlatformIO-orange?logo=platformio)
-![Version](https://img.shields.io/badge/Firmware-v7.1.1-informational)
+![Version](https://img.shields.io/badge/Firmware-v7.2.0-informational)
 ![Status](https://img.shields.io/badge/Status-Active-success)
 
 ---
@@ -38,6 +38,13 @@ unreachable.
 </p>
 
 ---
+
+## What's new in v7.2
+
+- **New web page layout**, following the Wires look used by Wires Task Manager and Wires-Elevator:
+  side menu (Painel, Funcionamento, Registro, Contas, Rede, Sistema), status tiles, the same colors
+  and font in both themes, a collapsible menu, and a slide-in menu on phones.
+- No change to the interlock logic, the routes or the messages between boards.
 
 ## What's new in v7.1
 
@@ -216,19 +223,22 @@ per person who needs the page (**Contas → Nova conta**).
 
 ## Web interface
 
-**PORTEIRO:** a card per door (locked / unlocked with countdown / open / open-too-long alarm / no
-communication, whether it may open right now and why not), **ABRIR** buttons, bypass state (switch +
-web toggle), inputs and buzzers, the rule for a door without communication, the list of boards, and
-the event log.
+The page follows the Wires look (the same as Wires Task Manager and Wires-Elevator): a side menu with
+one section per subject, in light and dark themes. The menu can be collapsed, and on a phone it slides
+in from the left.
 
-**Doors:** door state, **ABRIR** button (same path as the physical button), communication with the
-PORTEIRO and the other door, live inputs (sensor, face reader, button, with a warning when a contact
-looks stuck), relays, opening time, alarm time and the "no news of the other door" rule.
+| Section | PORTEIRO | Doors |
+|---|---|---|
+| **Painel** | Tiles for bypass, buzzer, boards and Wi-Fi; a card per door (locked / unlocked with countdown / open / open-too-long alarm / no communication, whether it may open right now and why not) with its **Abrir** button; bypass state (switch + web toggle); inputs and buzzers | Tiles for the PORTEIRO, the other door, bypass and Wi-Fi; door state and **Abrir** button (same path as the physical button); communication with the PORTEIRO and the other door; live inputs (sensor, face reader, button, with a warning when a contact looks stuck) and relays |
+| **Funcionamento** | The rule for a door without communication | Opening time, alarm time and the "no news of the other door" rule |
+| **Registro** | Event log with time (when the router has internet) | Same |
+| **Contas** | Accounts (`admin`) and **Minha senha** | The copy received from the PORTEIRO |
+| **Rede** | Wi-Fi status and network settings (with network scan) | Same |
+| **Sistema** | List of boards, this board's data, firmware update and restart | Same |
 
-**All boards:** Wi-Fi status, network settings (with network scan), event log with time (when the
-router has internet), firmware update, restart, light/dark theme. The page refreshes itself every
-second and works without internet (nothing is loaded from outside the board). Actions are recorded in
-the event log with the account name.
+The page refreshes itself every second. It does not depend on the internet: the Plus Jakarta Sans
+font is downloaded when the browser has internet and, without it, the page uses the system font, so it
+also opens on the fallback network. Actions are recorded in the event log with the account name.
 
 ### Accounts and permissions
 
@@ -274,7 +284,7 @@ forward broadcasts between them (default on home and small-business routers).
 
 ## Firmware updates over the network
 
-- **From the page:** *Manutenção → Firmware*, choose `.pio/build/<environment>/firmware.bin`.
+- **From the page:** *Sistema → Firmware*, choose `.pio/build/<environment>/firmware.bin`.
 - **From VS Code:** set the board's IP in `upload_port` of the `*_ota` environment in
   `platformio.ini`, create an environment variable `INTERLOCK_SENHA` with the **current** password of
   the `admin` account, and run **Project Tasks → `porta_a_ota` → Upload**.

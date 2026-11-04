@@ -5,6 +5,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
+const FW = fs.readFileSync(path.join(__dirname, '..', '..', 'include', 'config.h'), 'utf8').match(/#define FW_VERSAO "([^"]+)"/)[1];
 const inicio = Date.now();
 const seg = () => Math.floor((Date.now() - inicio) / 1000);
 const registro = [];
@@ -27,7 +28,7 @@ function contaDoPedido(req) {
 const logoH = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'logo.h'), 'utf8');
 const logo = nome => Buffer.from(logoH.match(new RegExp(nome + '\\[\\] = \\{([^}]*)\\}'))[1].split(',').map(s => s.trim()).filter(Boolean).map(s => parseInt(s, 16)));
 const LOGOS = {'/logo-claro.png': logo('LOGO_CLARO'), '/logo-escuro.png': logo('LOGO_ESCURO')};
-reg('Portaria ligou. Firmware 7.1.0. Último reinício: ligou na energia');
+reg(`Portaria ligou. Firmware ${FW}. Último reinício: ligou na energia`);
 reg('Porta A encontrada na rede (192.168.0.51)');
 reg('Porta B encontrada na rede (192.168.0.52)');
 reg('ALARME: Porta B aberta há muito tempo (buzzer ligado)');
@@ -39,7 +40,7 @@ function comum(papel, nome, env, conta) {
     contas: papel === 'PORTEIRO'
       ? {daPortaria: false, total: lista.length, max: 10, ...(conta.admin ? {lista} : {})}
       : {daPortaria: true, total: lista.length, max: 10, atualizada: true, portariaConhecida: true, ...(conta.admin ? {lista} : {})},
-    papel, nome, env, fw: '7.1.0', compilado: 'Oct 13 2026 13:30:00', up: seg() + 3600, reinicio: 'ligou na energia',
+    papel, nome, env, fw: FW, compilado: 'Oct 13 2026 13:30:00', up: seg() + 3600, reinicio: 'ligou na energia',
     heap: 210000, senhaPadrao: true, conflito: '', rejeitadas: 0,
     wifi: {conectado: true, ssid: 'Condominio', ip: env === 'porteiro' ? '192.168.0.50' : '192.168.0.51',
            mascara: '255.255.255.0', gateway: '192.168.0.1', dns: '192.168.0.1', rssi: -58, canal: 6,
@@ -47,9 +48,9 @@ function comum(papel, nome, env, conta) {
     ap: {ligado: true, nome: env === 'porteiro' ? 'Interlock-Portaria' : 'Interlock-PortaA', ip: '192.168.4.1', clientes: 1},
     cfgRede: {ssid: 'Condominio', dhcp: true, ip: '', mascara: '', gateway: '', dns: '', grupo: 1},
     pares: [
-      {nome: 'Portaria', eu: papel === 'PORTEIRO', online: true, conhecido: true, ip: '192.168.0.50', rssi: -58, fw: '7.0.0', up: 3700},
-      {nome: 'Porta A', eu: papel === 'PORTA_A', online: true, conhecido: true, ip: '192.168.0.51', rssi: -61, fw: '7.0.0', up: 3690},
-      {nome: 'Porta B', eu: false, online: false, conhecido: true, ip: '192.168.0.52', rssi: -70, fw: '7.0.0', up: 0},
+      {nome: 'Portaria', eu: papel === 'PORTEIRO', online: true, conhecido: true, ip: '192.168.0.50', rssi: -58, fw: FW, up: 3700},
+      {nome: 'Porta A', eu: papel === 'PORTA_A', online: true, conhecido: true, ip: '192.168.0.51', rssi: -61, fw: FW, up: 3690},
+      {nome: 'Porta B', eu: false, online: false, conhecido: true, ip: '192.168.0.52', rssi: -70, fw: FW, up: 0},
     ],
     registro: registro.map(e => ({ha: Math.floor((Date.now() - e.t) / 1000), hora: e.hora, m: e.m})),
   };
