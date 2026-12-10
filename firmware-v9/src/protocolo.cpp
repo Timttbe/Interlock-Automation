@@ -291,6 +291,7 @@ bool seqRecente(uint32_t seq, unsigned long prazoMs, unsigned long agora) {
 }
 
 uint32_t ultimoSeqDe(Papel p) { return pares[indice(p)].sessao.ultimoSeq; }
+uint32_t meuUltimoSeq() { return meuSeq; }
 
 void enviarPara(Papel destino, char tipo, const String& dados) {
   String completo = String("para=") + codigoPapel(destino) + ";" + dados;

@@ -102,3 +102,4 @@ uint32_t campoSemSinal(const char* dados, const char* chave);  // 0 se não tive
 uint32_t seqVencido(unsigned long prazoMs, unsigned long agora);
 bool seqRecente(uint32_t seq, unsigned long prazoMs, unsigned long agora);  // saiu daqui há menos de prazoMs
 uint32_t ultimoSeqDe(Papel p);  // maior seq aceito dessa placa, na sessão atual dela
+uint32_t meuUltimoSeq();        // seq da última mensagem que esta placa mandou

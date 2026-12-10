@@ -79,7 +79,7 @@ void receber() {
       if (!iniciada || erro.length()) return;
       if (!marcaEncontrada) {
         erro = "este arquivo não é o firmware do Interlock para esta placa (" PERFIL_NOME
-               "): use o firmware.bin da pasta .pio-build/interlock-v8/" PERFIL_NOME;
+               "): use o firmware.bin da pasta .pio-build/interlock-v9/" PERFIL_NOME;
       } else if (!Update.end(true)) {
         erro = Update.errorString();
       }

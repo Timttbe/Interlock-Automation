@@ -2,9 +2,10 @@
 // Login na página.
 //
 // A página tem a própria tela de login: POST /api/entrar cria uma sessão (cookie "sessao") e
-// POST /api/sair encerra. A sessão some depois de 12 h sem uso, quando a placa reinicia ou quando
-// a senha da conta muda (aqui ou, nas portas, pela cópia da portaria). Cada conta tem no máximo 3
-// sessões: entrar de novo derruba a sessão mais velha da mesma conta, nunca a de outra.
+// POST /api/sair encerra. A sessão some depois de 12 h sem uso (uma página aberta consulta a placa a
+// cada segundo e conta como uso), quando a placa reinicia ou quando a senha da conta muda (aqui ou,
+// nas portas, pela cópia da portaria). Cada conta tem no máximo 3 sessões: entrar de novo derruba a
+// mais velha da mesma conta. Com as 8 sessões da placa em uso, sai a parada há mais tempo, de qualquer conta.
 // Para o curl dos ambientes *_ota também vale usuário e senha no pedido (HTTP Basic), só na
 // rota de firmware.
 //

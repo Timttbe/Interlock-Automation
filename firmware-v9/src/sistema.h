@@ -17,8 +17,9 @@ class JsonEscritor;
 void iniciarSistema();  // logo depois de carregar a configuração: contador de boots e watchdog
 void atualizarSistema(unsigned long agora);
 // Reinicia daqui a ESPERA_REINICIO_MS (5 s), para dar tempo da resposta da página chegar. Com a porta
-// liberada, espera ela travar (no máximo 2 min): o reinício nunca trava a porta no meio de uma passagem.
-void agendarReinicio(const char* motivo);
+// liberada ou aberta, espera ela fechar e travar (no máximo 2 min): o reinício nunca trava a porta no
+// meio de uma passagem. apagarTudo: padrão de fábrica, apagado de novo na hora de reiniciar.
+void agendarReinicio(const char* motivo, bool apagarTudo = false);
 const char* motivoDoReinicio();
 // Primeiros segundos depois de ligar: ainda não deu tempo de saber o estado das outras placas.
 bool iniciando();

@@ -1,4 +1,8 @@
-# Interlock Automation v8
+# Interlock Automation v9
+
+A v9 começou em 10/12/2026 como cópia da v8 8.0.3, para deixar o sistema mais robusto (placa ou roteador
+caindo, Wi-Fi ruim, falta de energia). A v8, que está nas placas, continua na pasta `firmware-v8`. O que
+mudou está no changelog (9.0.0). O resto deste README vale para as duas.
 
 Firmware das 3 placas ESP32 do intertravamento de duas portas (portaria, porta A e porta B), refeito
 seguindo o guia de padrões para projetos ESP32 (`PADROES-PROJETOS-ESP32.md`). A v7 continua na raiz
@@ -157,14 +161,14 @@ Na 8.0.3, o `firmware.bin` tem 1.085.584 bytes, 55,2% do slot de 1920 KiB. Acima
 pio test -e testes_pc
 ```
 
-São 49 testes no PC: as regras do intertravamento e a anti-repetição das mensagens (27, inclusive a sessão
+São 48 testes no PC: as regras do intertravamento e a anti-repetição das mensagens (26, inclusive a sessão
 velha que já saiu da lista das antigas), os registros da NVS (9: CRC, magic, versão e tamanho errados, bit
 trocado, bloco cortado, sem espaço) e o diário (13: volta na partição, setor apagado, gravação interrompida,
 registro estragado, texto comprido, falha da flash, gravação que falha no meio).
 Precisa de gcc e g++ no PATH (MSYS2/MinGW). O ambiente liga tudo estático (`scripts/testes_pc.py`) para
 não depender das DLLs do compilador.
 
-O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 24 cenários, e serve as
+O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 27 cenários, e serve as
 páginas para ver sem placa nenhuma.
 
 Antes de gravar nas placas: compile os dois ambientes, rode os testes, rode o simulador com os dois perfis
@@ -283,16 +287,47 @@ Mantenha as placas em caixa fechada e reavalie antes de uma produção em série
 | 8.0.1 | Igual à 8.0.0 | Iguais: pode ir pela rede (OTA). Protocolo igual: convive com a 8.0.0 |
 | 8.0.2 | Igual à 8.0.0 | Iguais: pode ir pela rede (OTA). Protocolo igual: convive com a 8.0.0 |
 | 8.0.3 | Igual à 8.0.0 | Iguais: pode ir pela rede (OTA). Protocolo igual: convive com a 8.0.0 |
+| 9.0.0 | Igual à 8.0.0 | Iguais: pode ir pela rede (OTA). Protocolo compatível: a porta manda um campo a mais (`res`), que a 8.0.x ignora |
 
-As 3 placas precisam da mesma versão: as mensagens entre elas mudaram durante a 8.0.0 (`ref`, `cmd`,
-`vel` e `sc`), antes de qualquer placa ir para campo. Mudar o protocolo depois disso pede subir o `ITL1`
-das mensagens, para placas de versões diferentes não se entenderem pela metade.
+Use a mesma versão nas 3 placas. Misturar só vale por pouco tempo, durante a atualização (uma placa de cada
+vez), e só entre versões que a tabela diz que convivem. As mensagens mudaram durante a 8.0.0 (`ref`, `cmd`,
+`vel` e `sc`), antes de qualquer placa ir para campo. Uma mudança que uma versão velha entenderia pela metade
+pede subir o `ITL1` das mensagens.
 
 Mudou o formato de um registro gravado? Suba a versão dele (`VERSAO_*` em `configuracao.cpp` e
 `contas.cpp`) e anote aqui. Ainda não há placas da v8 em campo, então não há migração: a placa volta ao
 padrão daquele grupo. Mudou a tabela de partições? Suba o MAJOR e anote que é pelo cabo.
 
 ## Changelog
+
+### 9.0.0 (em desenvolvimento, desde 2026-12-10)
+
+Achados de uma revisão da 8.0.3 (Codex, Kiro, simulador), conferidos no código:
+- Bypass desligado volta a valer na hora, também para as portas liberadas com ele: com as duas liberadas e
+  fechadas, a B cede; com uma aberta, a outra trava. Um "abrir" com bypass que chega depois de ele desligar
+  (ou com a portaria sem notícia) vale como abertura normal e passa pelo intertravamento. Antes as duas
+  seguiam liberadas até o tempo acabar.
+- Um "abrir" da portaria preso na rede enquanto a porta abria por pedido próprio (facial) podia chegar
+  depois que a portaria já tinha soltado a outra porta e liberar as duas (o simulador reproduziu). Agora a
+  porta recusa um "abrir" decidido antes da última vez que ela resolveu um pedido ou comando.
+- A portaria mostra quando a porta não abriu um pedido que ela tinha liberado (a porta viu a outra antes,
+  ou a resposta chegou tarde). Antes mostrava "Liberada".
+- Nenhuma conta aceita a senha de fábrica (antes o admin podia pôr a de fábrica em qualquer conta, inclusive
+  na dele, e a placa voltava ao primeiro acesso).
+- A regra "sem comunicação" só aceita 0 ou 1 (um pedido sem o campo virava "liberar").
+- O reinício (página, OTA, rede, papel) espera a porta fechar e travar, no máximo 2 min; antes esperava só
+  travar. Os eventos dos últimos instantes são gravados na flash antes de reiniciar. O padrão de fábrica
+  apaga de novo na hora de reiniciar (algo podia gravar a regra ou as contas nos 5 s de espera).
+- O temporizador de reserva do relé não deixa mais uma renovação sem relé (o laço religa). Sem o
+  temporizador, a placa avisa no registro. A porta registra quando liga com o sensor aberto.
+- Página da porta: "já tem um pedido esperando a portaria" em vez de "pedido enviado" repetido; o bypass só
+  aparece ligado com a portaria comunicando.
+- Páginas: erros de rede em português; o aviso "Reiniciando" não some mais com uma consulta em andamento;
+  confirmação ao mudar a regra para "liberar"; o formulário de funcionamento acompanha uma mudança feita em
+  outra sessão; "Minha senha" pede a senha nova duas vezes; o bloco do buzzer diz "sem notícia da Porta X"
+  quando uma porta some; textos de confirmação do reinício e da rede.
+- Simulador: 3 cenários novos (bypass desligando com as duas liberadas; "abrir" preso durante um pedido
+  próprio; resposta da portaria perdida). Servidor de teste das páginas com as validações do firmware.
 
 ### 8.0.3 (2026-12-10)
 

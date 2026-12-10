@@ -187,6 +187,9 @@ String erroNaSenha(const String& senha) {
   if (senha.length() < TAM_SENHA_MIN || senha.length() > TAM_SENHA_MAX) {
     return F("A senha precisa ter de 6 a 63 caracteres.");
   }
+  // A senha de fábrica está no README: em qualquer conta, ela abriria a placa para quem o leu (no admin,
+  // ainda voltaria ao primeiro acesso).
+  if (senha == SENHA_FABRICA) return F("Escolha uma senha diferente da de fábrica.");
   return String();
 }
 

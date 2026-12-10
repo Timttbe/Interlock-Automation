@@ -1,6 +1,6 @@
 // Página e rotas da porta:
 //   POST /api/abrir      igual ao botão da porta (pede à portaria)
-//   POST /api/operacao   tempo de abertura, tempo do alarme e regra sem comunicação
+//   POST /api/operacao   tempo de abertura e tempo do alarme (a regra sem comunicação vem da portaria)
 
 #include "acesso.h"
 #include "config.h"
@@ -17,8 +17,9 @@ namespace {
 void tratarAbrir() {
   String usuario;
   if (!exigirLogin(&usuario)) return;
-  registrar("%s pediu pela página para abrir a porta", usuario.c_str());
   unsigned long agora = millis();
+  if (estadoPorta(agora).pedidoPendente) return responderOk("Já tem um pedido esperando a resposta da portaria");
+  registrar("%s pediu pela página para abrir a porta", usuario.c_str());
   pedirAbertura(Origem::PAGINA_PORTA, agora);
   const EstadoPorta& e = estadoPorta(agora);
   if (e.pedidoPendente) return responderOk("Pedido enviado à portaria");

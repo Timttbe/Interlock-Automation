@@ -29,6 +29,7 @@ Saida led(PINO_LED, LED_ATIVO_EM);
 Entrada botaoBoot(PINO_BOOT, LOW, DEBOUNCE_MS);
 bool redeRestaurada = false;
 bool reiniciar = false;
+bool apagarAoReiniciar = false;  // padrão de fábrica: apaga de novo na hora (algo pode ter gravado na espera)
 unsigned long reiniciarPedidoEm = 0;
 bool avisouEsperaReinicio = false;
 bool jaIniciou = false;
@@ -64,10 +65,22 @@ void conferirFirmwareNovo() {
 // depois de AP_SEM_WIFI_MS sem Wi-Fi e confirmaria um firmware que não conecta mais no roteador.
 bool redeConfirma() { return cfgRede.ssid[0] ? wifiConectado() : redePropriaLigada(); }
 
-// Reiniciar (ou voltar o firmware) com a porta liberada a travaria no meio da passagem: espera ela
-// travar, no máximo ESPERA_REINICIO_MAX_MS desde 'desde'.
+// Reiniciar (ou voltar o firmware) com a porta liberada a travaria no meio da passagem, e com ela aberta
+// a placa ficaria muda alguns segundos com a passagem em curso: espera ela fechar e travar, no máximo
+// ESPERA_REINICIO_MAX_MS desde 'desde'.
 bool podeReiniciar(unsigned long desde, unsigned long agora) {
-  return !portaLiberada() || agora - desde >= ESPERA_REINICIO_MAX_MS;
+  return !portaEmUso() || agora - desde >= ESPERA_REINICIO_MAX_MS;
+}
+
+// O que os eventos dos últimos instantes ainda não gravaram vai para a flash antes de reiniciar.
+void prepararReinicio() {
+  colocarEmEstadoSeguro();
+  if (apagarAoReiniciar) {
+    apagarConfiguracao();
+    apagarContas();
+  }
+  descarregarRegistro();
+  Serial.flush();
 }
 
 void ficouEstavel(unsigned long agora) {
@@ -144,7 +157,7 @@ void atualizarSistema(unsigned long agora) {
   if (estavel && firmwarePendente && redeConfirma()) ficouEstavel(agora);
   if (firmwarePendente && agora >= CONFIRMAR_ATE_MS && !reiniciar && podeReiniciar(CONFIRMAR_ATE_MS, agora)) {
     registrar("Firmware novo não confirmou a rede em %lu s: voltando para o anterior", CONFIRMAR_ATE_MS / 1000);
-    colocarEmEstadoSeguro();
+    prepararReinicio();
     esp_err_t erro = esp_ota_mark_app_invalid_rollback_and_reboot();  // só volta daqui se falhar
     // Sem isto tentaria de novo a cada volta do laço, travando a porta e calando o buzzer toda vez.
     firmwarePendente = false;
@@ -190,17 +203,17 @@ void atualizarSistema(unsigned long agora) {
   if (reiniciar && agora - reiniciarPedidoEm >= ESPERA_REINICIO_MS) {
     // Conferido na hora de reiniciar, não só ao agendar: a porta pode ter sido liberada no meio.
     if (!podeReiniciar(reiniciarPedidoEm, agora)) {
-      if (!avisouEsperaReinicio) registrar("Reinício esperando a porta travar");
+      if (!avisouEsperaReinicio) registrar("Reinício esperando a porta fechar e travar");
       avisouEsperaReinicio = true;
     } else {
-      colocarEmEstadoSeguro();
-      Serial.flush();
+      prepararReinicio();
       ESP.restart();
     }
   }
 }
 
-void agendarReinicio(const char* motivo) {
+void agendarReinicio(const char* motivo, bool apagarTudo) {
+  if (apagarTudo) apagarAoReiniciar = true;
   if (reiniciar) return;
   registrar("Reiniciando: %s", motivo);
   reiniciar = true;

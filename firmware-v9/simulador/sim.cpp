@@ -98,6 +98,8 @@ int latMin = 1, latMax = 6;
 std::vector<Pacote> emTransito;
 bool reterLiberar = false;  // segura os LIBERAR para a porta A (cenário do comando atrasado)
 bool calarEstadoA = false;  // some com os ESTADO da porta A (os outros pacotes dela passam)
+bool reterRespostaA = false;  // segura as RESPOSTA da portaria para a porta A (some com elas)
+int calarEstadoDe = -1, calarEstadoPara = -1;  // some com os ESTADO de uma placa para outra
 std::vector<Pacote> retidos;
 bool verboso = false;
 bool gravar = false;
@@ -181,6 +183,11 @@ void passo() {
       } else if (calarEstadoA && emTransito[i].origemIp == ipDe(PA) &&
                  emTransito[i].dados.find("|E|") != std::string::npos) {
         // perdido
+      } else if (reterRespostaA && emTransito[i].destino == PA && emTransito[i].dados.find("|R|") != std::string::npos) {
+        // perdido
+      } else if (calarEstadoDe >= 0 && emTransito[i].origemIp == ipDe(calarEstadoDe) &&
+                 emTransito[i].destino == calarEstadoPara && emTransito[i].dados.find("|E|") != std::string::npos) {
+        // perdido
       } else if (dst.wifi && dst.ligada) {
         dst.caixa.push_back(emTransito[i]);
       }
@@ -210,6 +217,8 @@ void reiniciarTudo(unsigned long relogioInicial = 0) {
   emTransito.clear();
   reterLiberar = false;
   calarEstadoA = false;
+  reterRespostaA = false;
+  calarEstadoDe = calarEstadoPara = -1;
   retidos.clear();
   perda = 0;
   bypassEsperado = false;
@@ -809,6 +818,81 @@ void cenarioDestino() {
   confere(!logTem(PB, "Porta liberada", m), "e nem registra liberação");
 }
 
+void cenarioBypassDesliga() {
+  titulo("Bypass desliga com as duas liberadas: o intertravamento volta na hora");
+  reiniciarTudo();
+  placas[PORTARIA].entrada[CHAVE] = 0;
+  bypassEsperado = true;
+  rodar(300);
+  acionar(PA, FACIAL);
+  acionar(PB, FACIAL);
+  confere(liberada(PA) && liberada(PB), "com bypass, as duas liberadas (fechadas)");
+  size_t m = marca(PB);
+  placas[PORTARIA].entrada[CHAVE] = 1;
+  rodar(400);  // chave (100 ms) + estado da portaria chegando nas portas
+  bypassEsperado = false;
+  confere(liberada(PA) && !liberada(PB), "bypass desligado: a B (fechada) cede e trava, a A segue");
+  confere(logTem(PB, "o bypass desligou", m), "a B registra o motivo");
+  rodar(6000);
+
+  placas[PORTARIA].entrada[CHAVE] = 0;
+  bypassEsperado = true;
+  rodar(300);
+  acionar(PA, FACIAL);
+  porta(PA, true);
+  acionar(PB, FACIAL);
+  confere(liberada(PA) && liberada(PB), "de novo com bypass: A aberta e B liberada");
+  placas[PORTARIA].entrada[CHAVE] = 1;
+  rodar(400);
+  bypassEsperado = false;
+  confere(liberada(PA) && !liberada(PB), "bypass desligado com a A aberta: a B trava, a A termina a passagem");
+  porta(PA, false);
+  rodar(300);
+  confere(!liberada(PA), "a A fechou e travou");
+  confere(maiorSobreposicao == 0, "depois de desligar o bypass, nunca as duas destravadas juntas");
+}
+
+void cenarioComandoAntesDaResolucao() {
+  titulo("'Abrir' da portaria preso enquanto a A abre por pedido próprio: chega depois e é recusado");
+  reiniciarTudo();
+  reterLiberar = true;
+  acionar(PORTARIA, BOTAO_A);  // fica preso na rede
+  rodar(10);
+  acionar(PA, FACIAL);  // a A pede e a portaria libera de novo a mesma porta
+  confere(liberada(PA), "o facial da A libera");
+  porta(PA, true);
+  rodar(100);
+  porta(PA, false);
+  rodar(150);
+  confere(!liberada(PA), "a A abriu, fechou e travou");
+  calarEstadoDe = PB;  // a A não fica sabendo da B
+  calarEstadoPara = PA;
+  acionar(PORTARIA, BOTAO_B);
+  confere(liberada(PB), "a portaria solta a B");
+  size_t m = marca(PA);
+  reterLiberar = false;
+  for (auto& p : retidos) emTransito.push_back({agora + 1, PA, p.origemIp, p.destinoIp, p.dados});
+  printf("         %zu mensagens LIBERAR soltas %lu ms depois do botão A\n", retidos.size(), 10UL + 150 + 250 + 150);
+  rodar(100);
+  confere(!retidos.empty() && !liberada(PA) && logTem(PA, "atrasado", m), "o 'abrir' preso chega e a A recusa");
+  confere(maiorSobreposicao == 0, "nunca as duas destravadas juntas");
+}
+
+void cenarioPedidoSemResposta() {
+  titulo("Resposta da portaria perdida: a A desiste e a portaria mostra que ela não abriu");
+  reiniciarTudo();
+  reterRespostaA = true;
+  size_t m = marca(PORTARIA);
+  acionar(PA, FACIAL);
+  rodar(1300);
+  confere(!liberada(PA) && logTem(PA, "não respondeu"), "a A não abriu (portaria sem resposta)");
+  confere(logTem(PORTARIA, "não abriu o pedido liberado", m), "a portaria registra que a A não abriu");
+  reterRespostaA = false;
+  rodar(3000);  // a reserva da A acabou: a B abre
+  acionar(PB, FACIAL);
+  confere(liberada(PB), "a B abre depois");
+}
+
 int main(int argc, char** argv) {
   // simulador <n> [-v]: roda o cenário n (placas recém-ligadas); sem n, mostra quantos são.
   void (*cenarios[])() = {
@@ -817,7 +901,8 @@ int main(int argc, char** argv) {
       cenarioPortariaFora, cenarioPortariaAcabouDeCair, cenarioSimultaneosSemPortaria,
       [] { cenarioIsoladas(true); }, [] { cenarioIsoladas(false); }, cenarioReinicioPortaria, cenarioRepeticao,
       cenarioPortaForcada, cenarioPerdaPesada, cenarioEstouroMillis, cenarioSemPortariaComPerda,
-      cenarioBotaoPortariaContraFacial, cenarioContas, cenarioDestino, cenarioComandoAtrasado, cenarioEstadoPerdido};
+      cenarioBotaoPortariaContraFacial, cenarioContas, cenarioDestino, cenarioComandoAtrasado, cenarioEstadoPerdido,
+      cenarioBypassDesliga, cenarioComandoAntesDaResolucao, cenarioPedidoSemResposta};
   int total = sizeof(cenarios) / sizeof(cenarios[0]);
   if (argc < 2) {
     printf("%d\n", total);

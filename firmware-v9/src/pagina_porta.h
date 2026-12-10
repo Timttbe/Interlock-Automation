@@ -57,10 +57,11 @@ function desenhar(e){
     linha(o.nome,!o.comunicando?pill('sem comunicação','perigo'):o.aberta?pill('aberta','aviso'):o.liberada?pill('liberada','aviso'):pill('fechada','ok'))+
     linha('Sem comunicação (regra da portaria)',p.cfg.liberarSemComunicacao?'libera':'bloqueia');
   $('#entradas').innerHTML=listaES(p.entradas)+listaES(p.saidas);
-  if(!opPreenchido){
+  const tempos=p.cfg.tempoAbertura+'/'+p.cfg.tempoAlarme;
+  if(!opPreenchido||tempos!==opVisto){
     const f=$('#formOp');
     f.tempoAbertura.value=p.cfg.tempoAbertura;f.tempoAlarme.value=p.cfg.tempoAlarme;
-    opPreenchido=true}
+    opPreenchido=true;opVisto=tempos}
   const c=e.contas;
   $('#contasInfo').innerHTML=linha('Cópia da portaria',c.total+' conta(s) · '+
     (c.atualizada?pill('atualizada','ok'):c.portariaConhecida?pill('atualizando...','aviso'):pill('portaria sem comunicação','perigo')))+

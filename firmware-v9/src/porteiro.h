@@ -17,6 +17,7 @@ struct ResultadoComando {
   bool existe = false;
   bool liberou = false;
   bool aguardando = false;  // a portaria liberou e espera a porta confirmar
+  uint32_t pedido = 0;      // pedido da porta liberado aqui: o estado que o resolve diz se ela liberou mesmo
   Motivo motivo = Motivo::LIBERADO;
   Origem origem = Origem::DESCONHECIDA;
   unsigned long quando = 0;

@@ -40,7 +40,7 @@ bool saidaAcionada() {
   return false;
 }
 
-bool portaLiberada() { return souPorta() && porta::saidaAcionada(); }
+bool portaEmUso() { return souPorta() && (porta::saidaAcionada() || porta::sensorDaPorta().ativa()); }
 
 bool condicaoCritica() {
   if (souPortaria()) return portaria::condicaoCritica(millis());

@@ -16,6 +16,9 @@ require('./montar.js');  // páginas sempre iguais aos .h do firmware
 const RAIZ = path.join(__dirname, '..', '..');
 const FW = fs.readFileSync(path.join(RAIZ, 'platformio.ini'), 'utf8').match(/FW_VERSAO=\\"([^\\"]+)\\"/)[1];
 const SENHA_FABRICA = 'interlock123';
+// Como erroNaSenha (contas.cpp): tamanho e nunca a senha de fábrica.
+const erroNaSenha = s => (s.length < 6 || s.length > 63 ? 'A senha precisa ter de 6 a 63 caracteres.'
+  : s === SENHA_FABRICA ? 'Escolha uma senha diferente da de fábrica.' : '');
 // A portaria; as outras placas ficam nas seguintes. Outra porta: node servidor.js 8481 (ou PORT=8481).
 const BASE = Number(process.argv[2] || process.env.PORT) || 8471;
 const inicio = Date.now();
@@ -356,7 +359,11 @@ function servir(qual, pagina, json) {
     // Como a placa: reinicia uns segundos depois (ESPERA_REINICIO_MS, config.h) e perde as sessões.
     const reinicia = (msg, extra) => {
       enviar(200, {ok: true, msg, ...extra});
-      setTimeout(() => { for (const t of Object.keys(sessoes)) if (sessoes[t].placa === placa) delete sessoes[t]; }, 5000);
+      setTimeout(() => {
+        for (const t of Object.keys(sessoes)) if (sessoes[t].placa === placa) delete sessoes[t];
+        // Como o firmware: o bypass não fica salvo; ao ligar, a portaria segue a chave.
+        if (qual === 'portaria') Object.assign(portaria, {bypass: portaria.chave, pelaChave: true});
+      }, 5000);
     };
     if (url === '/') {
       res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'});
@@ -451,7 +458,8 @@ function servir(qual, pagina, json) {
         Object.assign(c, {tempoAbertura: abertura, tempoAlarme: alarme});
       } else {
         if (!conta.admin) return enviar(403, {ok: false, erro: 'Só o admin pode fazer isso.'});
-        const regra = a.get('semComunicacao') !== '0', t = r => (r ? 'libera' : 'bloqueia');
+        if (!['0', '1'].includes(a.get('semComunicacao'))) return enviar(400, {ok: false, erro: 'Regra inválida: use 0 (bloquear) ou 1 (liberar).'});
+        const regra = a.get('semComunicacao') === '1', t = r => (r ? 'libera' : 'bloqueia');
         mudanca('sem comunicação', t(portaria.liberarSemComunicacao), t(regra));
         portaria.liberarSemComunicacao = regra;
       }
@@ -459,17 +467,24 @@ function servir(qual, pagina, json) {
     } else if (url === '/api/contas/criar' && qual === 'portaria') {
       const a = await corpo(req);
       const nome = (a.get('nome') || '').trim().toLowerCase();
+      if (!/^[a-z0-9._-]{1,20}$/.test(nome)) return enviar(400, {ok: false, erro: 'Use no nome só letras minúsculas sem acento, números, ponto, hífen ou sublinhado (até 20).'});
       if (contas[nome]) return enviar(400, {ok: false, erro: 'Já existe uma conta com esse nome.'});
-      if ((a.get('senha') || '').length < 6) return enviar(400, {ok: false, erro: 'A senha precisa ter de 6 a 63 caracteres.'});
+      const erroSenha = erroNaSenha(a.get('senha') || '');
+      if (erroSenha) return enviar(400, {ok: false, erro: erroSenha});
       contas[nome] = {senha: a.get('senha'), admin: false};
       reg('Conta criada: ' + nome);
       enviar(200, {ok: true, msg: `Conta "${nome}" criada.`});
     } else if (url === '/api/contas/apagar' && qual === 'portaria') {
       const a = await corpo(req);
+      if (!contas[a.get('nome')]) return enviar(400, {ok: false, erro: 'Conta não encontrada.'});
+      if (contas[a.get('nome')].admin) return enviar(400, {ok: false, erro: 'A conta admin não pode ser apagada.'});
       delete contas[a.get('nome')];
       enviar(200, {ok: true, msg: `Conta "${a.get('nome')}" apagada.`});
     } else if (url === '/api/contas/senha' && qual === 'portaria') {
       const a = await corpo(req);
+      if (!contas[a.get('nome')]) return enviar(400, {ok: false, erro: 'Conta não encontrada.'});
+      const erroSenha = erroNaSenha(a.get('senha') || '');
+      if (erroSenha) return enviar(400, {ok: false, erro: erroSenha});
       contas[a.get('nome')].senha = a.get('senha');
       enviar(200, {ok: true, msg: `Senha de "${a.get('nome')}" trocada.`});
     } else if (url === '/api/minha-senha') {

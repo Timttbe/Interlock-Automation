@@ -169,6 +169,10 @@ void atualizarRegistro(unsigned long agora) {
   descarregarFila(agora);
 }
 
+void descarregarRegistro() {
+  if (diario.pronto() && naFila) descarregarFila(millis());
+}
+
 uint16_t numeroDoBoot() { return diario.boot(); }
 
 void registroJson(JsonEscritor& j) {

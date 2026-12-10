@@ -17,6 +17,7 @@ void registrar(const char* formato, ...) __attribute__((format(printf, 1, 2)));
 
 void iniciarRegistro();                       // abre o diário da flash (depois do Serial)
 void atualizarRegistro(unsigned long agora);  // descarrega a fila na flash (no fim do loop)
+void descarregarRegistro();                   // grava a fila na flash agora (antes de reiniciar)
 uint16_t numeroDoBoot();                      // conta os boots, pelo diário
 
 // Lista de eventos recentes (RAM), do mais novo para o mais velho, na lista JSON já aberta.

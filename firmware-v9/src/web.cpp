@@ -413,7 +413,7 @@ void tratarFabrica() {
   }
   registrar("Padrão de fábrica restaurado pela página (%s): papel, rede, senhas, chave e contas apagados", usuario.c_str());
   responderOk("Tudo apagado. A placa vai reiniciar como nova (o diário de eventos continua).");
-  agendarReinicio("padrão de fábrica pela página");
+  agendarReinicio("padrão de fábrica pela página", true);
 }
 
 void tratarSairDoModoSeguro() {

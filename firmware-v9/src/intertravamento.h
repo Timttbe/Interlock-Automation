@@ -61,4 +61,5 @@ Motivo decidirAbertura(const VisaoPorta& outra, bool outraEmLiberacao, bool bypa
 // As duas portas liberadas ao mesmo tempo sem bypass (dois pedidos quase simultâneos decididos
 // sem a portaria, por exemplo): a porta que ainda está fechada volta a travar. Se as duas ainda
 // estão fechadas, a porta B cede. Se esta porta já foi aberta, não adianta travar: fica como está.
-bool deveCancelarLiberacao(bool souPortaA, bool minhaPortaAberta, bool liberacaoComBypass, const VisaoPorta& outra);
+// Vale também para uma liberação feita com o bypass, assim que ele desligar (porta.cpp).
+bool deveCancelarLiberacao(bool souPortaA, bool minhaPortaAberta, const VisaoPorta& outra);

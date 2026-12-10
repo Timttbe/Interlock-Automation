@@ -103,6 +103,19 @@ void tratarEstadoPorta(uint8_t i, const char* dados, unsigned long agora) {
     if (!alarme && p.alarme) registrar("%s fechada: alarme encerrado", nomeExibicao(p.papel));
   }
 
+  // Pedido liberado aqui: a porta ainda pode recusar (viu a outra porta antes da portaria) ou ter
+  // desistido de esperar a resposta. O estado que o resolve traz como foi (res; sem ele, versão velha).
+  long res = campoNumero(dados, "res", -1);
+  if (p.resultado.pedido && campoSemSinal(dados, "cmd") == p.resultado.pedido) {
+    p.resultado.pedido = 0;
+    if (res >= 0 && !motivoLibera(motivoDoNumero(res))) {
+      p.resultado.liberou = false;
+      p.resultado.motivo = motivoDoNumero(res);
+      p.resultado.quando = agora;
+      registrar("%s não abriu o pedido liberado: %s", nomeExibicao(p.papel), textoMotivo(p.resultado.motivo));
+    }
+  }
+
   p.noticia.chegou(agora);
   p.liberada = liberada;
   p.aberta = campoLogico(dados, "abe");
@@ -143,6 +156,7 @@ void tratarPedido(Papel porta, const char* dados, unsigned long agora) {
   if (ok) marcarEmLiberacao(porta, id, agora);
   respostasPedido[i].responder(porta, id, motivo);
   novoResultado(portas[i], ok, motivo, campoOrigem(dados), agora);
+  if (ok) portas[i].resultado.pedido = id;
 }
 
 void tratarResposta(uint8_t i, const char* dados, unsigned long agora) {

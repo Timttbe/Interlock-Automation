@@ -1,6 +1,6 @@
 // Rotas da portaria (a página e as rotas comuns ficam em web.cpp):
 //   POST /api/abrir           porta=A ou B (igual aos botões da portaria)
-//   POST /api/bypass          ligar=1 ou 0 (bypass pela página; a chave física vale independente)
+//   POST /api/bypass          ligar=1 ou 0 (o mesmo bypass da chave: vale o último comando)
 //   POST /api/operacao        regra para porta sem comunicação
 //   POST /api/contas/criar    admin: nome, senha
 //   POST /api/contas/apagar   admin: nome
@@ -70,7 +70,7 @@ void tratarAbrir() {
   Papel papel = porta == "A" ? Papel::PORTA_A : Papel::PORTA_B;
   registrar("%s pediu pela página para abrir a %s", usuario.c_str(), nomeExibicao(papel));
   Motivo m = abrirPelaPortaria(papel, Origem::PAGINA_PORTARIA, millis());
-  if (motivoLibera(m)) return responderOk(String(nomeExibicao(papel)) + ": " + textoMotivo(m) + ", esperando a porta confirmar");
+  if (motivoLibera(m)) return responderOk(String(nomeExibicao(papel)) + ": enviado, esperando a porta confirmar");
   responderErro(String(nomeExibicao(papel)) + ": abertura negada, " + textoMotivo(m));
 }
 
@@ -86,8 +86,10 @@ void tratarBypass() {
 void tratarOperacao() {
   String usuario;
   if (!exigirAdmin(&usuario)) return;
+  String regra = servidor.arg("semComunicacao");
+  if (regra != "0" && regra != "1") return responderErro("Regra inválida: use 0 (bloquear) ou 1 (liberar).");
   ConfigOperacao anterior = cfgOperacao;
-  cfgOperacao.liberarSemComunicacao = servidor.arg("semComunicacao") != "0";
+  cfgOperacao.liberarSemComunicacao = regra == "1";
   if (!salvarOperacao()) {
     cfgOperacao = anterior;
     return responderErro("Não consegui gravar na flash. Nada mudou.");

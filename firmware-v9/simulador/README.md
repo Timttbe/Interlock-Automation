@@ -11,7 +11,7 @@ pacotes, reinicia placas e confere relés e buzzers.
 ## Rodar
 
 Precisa de um `g++` no PATH (MSYS2/MinGW, ou qualquer MinGW com suporte a C++17). No Git Bash, na
-pasta `firmware-v8`:
+pasta `firmware-v9`:
 
 ```bash
 sh simulador/rodar.sh

@@ -50,6 +50,7 @@ static const char CORPO_PORTEIRO[] = R"HTML(
 <form class="card" id="formMinhaSenha" autocomplete="off"><h3>Minha senha</h3>
 <label>Senha atual<input name="atual" type="password" required autocomplete="current-password"></label>
 <label>Nova senha<input name="nova" type="password" minlength="6" maxlength="63" required autocomplete="new-password"></label>
+<label>Repita a nova senha<input name="repete" type="password" minlength="6" maxlength="63" required autocomplete="new-password"></label>
 <button>Trocar minha senha</button>
 </form>
 </div>
@@ -61,9 +62,10 @@ const MODOS={C:'com a portaria',P:'sem a portaria',I:'isolada'};
 function rapido(){return !!(E&&E.portaria&&E.portaria.portas.some(p=>p.resultado&&p.resultado.aguardando))}
 function desenhar(e){
   const pt=e.portaria,tocando=pt.portas.filter(p=>p.buzzer).map(p=>p.nome),placas=e.pares.filter(x=>x.eu||x.online).length;
+  const mudas=pt.portas.filter(p=>!p.comunicando).map(p=>p.nome);  // sem notícia: o buzzer dela não diz nada
   $('#blocos').innerHTML=
     bloco('Bypass',pt.bypass?'Ligado':'Desligado',pt.bypass?(pt.pelaChave?'pela chave':'pela página'):'só uma porta por vez',pt.bypass?'aviso':'ok','cadeado')+
-    bloco('Buzzer',tocando.length?'Tocando':'Desligado',tocando.length?tocando.join(' e '):'nenhuma porta em alarme',tocando.length?'perigo':'ok','sino')+
+    bloco('Buzzer',tocando.length?'Tocando':'Desligado',tocando.length?tocando.join(' e '):mudas.length?'sem notícia da '+mudas.join(' e '):'nenhuma porta em alarme',tocando.length?'perigo':mudas.length?'aviso':'ok','sino')+
     bloco('Placas',placas+' de '+e.pares.length,placas===e.pares.length?'todas comunicando':'alguma sem comunicação',placas===e.pares.length?'ok':'perigo','placa')+
     blocoWifi(e);
   pt.portas.forEach(p=>{
@@ -78,7 +80,8 @@ function desenhar(e){
   const b=$('#btnBypass');b.textContent=pt.bypass?'Desligar bypass pela página':'Ligar bypass pela página';b.className=pt.bypass?'':'sec';
   $('#entradas').innerHTML=listaES(pt.entradas)+listaES(pt.saidas);
   const op=$('#formOp').semComunicacao;op.disabled=!e.conta.admin;  // os outros só veem a regra
-  if(!opPreenchido||op.disabled){op.value=pt.cfg.liberarSemComunicacao?'1':'0';opPreenchido=true}
+  const regra=pt.cfg.liberarSemComunicacao?'1':'0';
+  if(!opPreenchido||op.disabled||regra!==opVisto){op.value=opVisto=regra;opPreenchido=true}
   desenharContas(e.contas)}
 
 // A lista só é redesenhada quando muda (os botões dela continuam funcionando entre uma consulta e outra).
@@ -107,7 +110,9 @@ $('#formNovaConta').onsubmit=async ev=>{
   if(await acao('/api/contas/criar',new FormData(ev.target)))ev.target.reset()};
 $('#formMinhaSenha').onsubmit=async ev=>{
   ev.preventDefault();
-  if(await acao('/api/minha-senha',new FormData(ev.target)))ev.target.reset()};
+  const f=ev.target;
+  if(f.nova.value!==f.repete.value)return aviso('As duas senhas novas não são iguais.',true);
+  if(await acao('/api/minha-senha',new FormData(f)))f.reset()};
 
 document.querySelectorAll('button[data-porta]').forEach(b=>b.onclick=()=>acao('/api/abrir',{porta:b.dataset.porta}));
 $('#btnBypass').onclick=()=>{

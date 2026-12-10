@@ -93,29 +93,28 @@ void test_codigos_de_origem_vao_e_voltam() {
 // ===================== deveCancelarLiberacao =====================
 
 void test_duas_liberadas_e_fechadas_b_cede() {
-  TEST_ASSERT_FALSE(deveCancelarLiberacao(true, false, false, LIBERADA));  // A mantém
-  TEST_ASSERT_TRUE(deveCancelarLiberacao(false, false, false, LIBERADA));  // B trava
+  TEST_ASSERT_FALSE(deveCancelarLiberacao(true, false, LIBERADA));  // A mantém
+  TEST_ASSERT_TRUE(deveCancelarLiberacao(false, false, LIBERADA));  // B trava
 }
 
 void test_a_outra_ja_abriu_a_fechada_cede() {
-  TEST_ASSERT_TRUE(deveCancelarLiberacao(true, false, false, LIBERADA_E_ABERTA));
-  TEST_ASSERT_TRUE(deveCancelarLiberacao(true, false, false, ABERTA));
-  TEST_ASSERT_TRUE(deveCancelarLiberacao(false, false, false, ABERTA));
+  TEST_ASSERT_TRUE(deveCancelarLiberacao(true, false, LIBERADA_E_ABERTA));
+  TEST_ASSERT_TRUE(deveCancelarLiberacao(true, false, ABERTA));
+  TEST_ASSERT_TRUE(deveCancelarLiberacao(false, false, ABERTA));
 }
 
 void test_porta_ja_aberta_nao_cancela() {
-  TEST_ASSERT_FALSE(deveCancelarLiberacao(false, true, false, LIBERADA_E_ABERTA));
+  TEST_ASSERT_FALSE(deveCancelarLiberacao(false, true, LIBERADA_E_ABERTA));
 }
 
-void test_bypass_nao_cancela() { TEST_ASSERT_FALSE(deveCancelarLiberacao(false, false, true, LIBERADA_E_ABERTA)); }
 
 void test_sem_comunicacao_nao_cancela() {
-  TEST_ASSERT_FALSE(deveCancelarLiberacao(false, false, false, SEM_COMUNICACAO_ABERTA));
+  TEST_ASSERT_FALSE(deveCancelarLiberacao(false, false, SEM_COMUNICACAO_ABERTA));
 }
 
 void test_outra_fechada_nao_cancela() {
-  TEST_ASSERT_FALSE(deveCancelarLiberacao(true, false, false, FECHADA));
-  TEST_ASSERT_FALSE(deveCancelarLiberacao(false, false, false, FECHADA));
+  TEST_ASSERT_FALSE(deveCancelarLiberacao(true, false, FECHADA));
+  TEST_ASSERT_FALSE(deveCancelarLiberacao(false, false, FECHADA));
 }
 
 // ===================== avaliarMensagem (sessões) =====================
@@ -248,7 +247,6 @@ static int rodarTestes() {
   RUN_TEST(test_duas_liberadas_e_fechadas_b_cede);
   RUN_TEST(test_a_outra_ja_abriu_a_fechada_cede);
   RUN_TEST(test_porta_ja_aberta_nao_cancela);
-  RUN_TEST(test_bypass_nao_cancela);
   RUN_TEST(test_sem_comunicacao_nao_cancela);
   RUN_TEST(test_outra_fechada_nao_cancela);
   RUN_TEST(test_primeiro_contato_precisa_do_eco);

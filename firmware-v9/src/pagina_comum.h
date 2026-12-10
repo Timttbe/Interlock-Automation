@@ -337,7 +337,7 @@ static const char SECOES_COMUNS[] = R"HTML(
 <div class="card"><h3>Esta placa</h3><div id="dadosPlaca"></div></div>
 <form class="card so-admin" id="formFirmware"><h3>Firmware</h3>
 <label>Arquivo do firmware (firmware.bin)<input type="file" name="firmware" accept=".bin" required></label>
-<div class="dica">No PC onde o firmware foi compilado, na pasta <span class="mono">%USERPROFILE%\.pio-build\interlock-v8\<span id="envNome"></span></span>.</div>
+<div class="dica">No PC onde o firmware foi compilado, na pasta <span class="mono">%USERPROFILE%\.pio-build\interlock-v9\<span id="envNome"></span></span>.</div>
 <progress id="progresso" max="100" value="0" hidden></progress>
 <button>Enviar firmware</button>
 </form>
@@ -410,7 +410,10 @@ function bloco(rotulo,valor,detalhe,classe,icone){return '<div class="bloco '+(c
 function aviso(texto,erro){const t=$('#toast');t.textContent=texto;t.className='toast mostra '+(erro?'erro':'ok');clearTimeout(aviso.t);aviso.t=setTimeout(()=>t.classList.remove('mostra'),erro?7000:4000)}
 
 async function api(url,dados){
-  const r=await fetch(url,{method:'POST',body:new URLSearchParams(dados||{})});
+  let r;
+  // Sem resposta (Wi-Fi ruim, placa reiniciando): o comando pode ter valido ou não.
+  try{r=await fetch(url,{method:'POST',body:new URLSearchParams(dados||{})})}
+  catch(e){throw new Error('Sem resposta da placa: confira se o comando valeu antes de repetir.')}
   let j={};try{j=await r.json()}catch(e){}
   if(r.status===401&&url!=='/api/entrar')mostrarLogin();
   if(!r.ok||j.ok===false)throw new Error(j.erro||('A placa respondeu '+r.status));
@@ -611,9 +614,12 @@ async function ciclo(){
   clearTimeout(timer);buscando=true;
   try{
     const r=await consultar();
+    if(esperando){buscando=false;return}  // um reinício começou enquanto esta consulta andava
     if(r.status===401){buscando=false;deNovo=false;mostrarLogin();return}
     if(!r.ok)throw new Error();
-    E=await r.json();falhas=0;$('#offline').hidden=true;$('#login').hidden=true;
+    const novo=await r.json();
+    if(esperando){buscando=false;return}
+    E=novo;falhas=0;$('#offline').hidden=true;$('#login').hidden=true;
     if(E.conta.trocarSenha){buscando=false;deNovo=false;mostrarPrimeiro(E);return}
     $('#primeiro').hidden=true;
     desenharComum(E);desenhar(E)}
@@ -647,13 +653,13 @@ $('#formLogin').onsubmit=async ev=>{
   catch(e){erro.textContent=e.message;f.senha.select()}};
 $('#btnSair').onclick=async()=>{try{await api('/api/sair')}catch(e){}location.reload()};
 $('#btnReiniciar').onclick=async()=>{
-  if(!E||!confirm('Reiniciar '+E.nome+' agora? Durante o reinício (uns 10 s) a porta fica travada.'))return;
+  if(!E||!confirm('Reiniciar '+E.nome+' agora? Leva uns 20 s, e nesse tempo ela fica sem comunicação: uma porta fica travada e, com a regra "bloquear", a outra porta também não abre. Com uma porta aberta, o reinício espera ela fechar.'))return;
   try{const j=await api('/api/reiniciar');aviso(j.msg);aguardarReinicio()}catch(e){aviso(e.message,true)}};
 
 $('#formRede').dhcp.onchange=modoIp;
 $('#formRede').onsubmit=async ev=>{
   ev.preventDefault();
-  if(!E||!confirm('Salvar a rede e reiniciar '+E.nome+'? Se o Wi-Fi não conectar, a rede própria da placa ('+E.ap.nome+') volta sozinha em 30 s. Se o IP fixo estiver errado, segure o botão BOOT da placa por 10 s e solte.'))return;
+  if(!E||!confirm('Salvar a rede e reiniciar '+E.nome+'? Se o Wi-Fi não conectar, a rede própria da placa ('+E.ap.nome+') volta sozinha em 30 s. Se o IP fixo estiver errado, segure o botão BOOT da placa por 10 s e solte. Com IP automático, o endereço pode mudar: procure a placa na lista do roteador.'))return;
   try{const j=await api('/api/rede',new FormData(ev.target));aviso(j.msg);aguardarReinicio(j.novoIp)}
   catch(e){aviso(e.message,true)}};
 
@@ -663,7 +669,9 @@ $('#btnProcurar').onclick=async()=>{
   try{
     let url='/api/redes?novo=1';
     for(let i=0;i<15;i++){
-      const j=await (await fetch(url,{cache:'no-store'})).json();url='/api/redes';
+      const r=await fetch(url,{cache:'no-store'});
+      if(r.status===401){mostrarLogin();return}
+      const j=await r.json();url='/api/redes';
       if(j.redes){
         l.innerHTML=j.redes.length?j.redes.map(x=>'<button type="button" data-ssid="'+esc(x.ssid)+'">'+esc(x.ssid)+' <small>'+x.rssi+' dBm'+(x.aberta?' · sem senha':'')+'</small></button>').join(''):'<div class="dica">Nenhuma rede encontrada.</div>';
         return}
@@ -736,8 +744,13 @@ $('#btnMaisRegistro').onclick=()=>carregarHistorico(true);
 
 // Formulário "Funcionamento" (cada página preenche os campos dela em desenhar()). A página da
 // placa sem papel não tem.
-let opPreenchido=false;
-if($('#formOp'))$('#formOp').onsubmit=async ev=>{ev.preventDefault();if(await acao('/api/operacao',new FormData(ev.target)))opPreenchido=false};
+// opVisto: o valor da placa quando o formulário foi preenchido; se ele mudar (outra sessão), preenche de novo.
+let opPreenchido=false,opVisto='';
+if($('#formOp'))$('#formOp').onsubmit=async ev=>{
+  ev.preventDefault();
+  const sc=ev.target.semComunicacao;
+  if(sc&&sc.value==='1'&&opVisto==='0'&&!confirm('Com "liberar", uma porta sem comunicação deixa de segurar a outra: as duas podem abrir juntas. Continuar?'))return;
+  if(await acao('/api/operacao',new FormData(ev.target)))opPreenchido=false};
 mostrarPagina();
 )JS";
 

@@ -74,8 +74,8 @@ Motivo decidirAbertura(const VisaoPorta& outra, bool outraEmLiberacao, bool bypa
   return Motivo::LIBERADO;
 }
 
-bool deveCancelarLiberacao(bool souPortaA, bool minhaPortaAberta, bool liberacaoComBypass, const VisaoPorta& outra) {
-  if (liberacaoComBypass || minhaPortaAberta || !outra.comunicando) return false;
+bool deveCancelarLiberacao(bool souPortaA, bool minhaPortaAberta, const VisaoPorta& outra) {
+  if (minhaPortaAberta || !outra.comunicando) return false;
   if (outra.aberta) return true;      // a outra já abriu de fato: esta, ainda fechada, trava
   if (outra.liberada) return !souPortaA;  // as duas liberadas e fechadas: a B cede
   return false;
