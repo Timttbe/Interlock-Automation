@@ -58,7 +58,7 @@ function desenhar(e){
     linha('Sem comunicação (regra da portaria)',p.cfg.liberarSemComunicacao?'libera':'bloqueia');
   $('#entradas').innerHTML=listaES(p.entradas)+listaES(p.saidas);
   const tempos=p.cfg.tempoAbertura+'/'+p.cfg.tempoAlarme;
-  if(!opPreenchido||tempos!==opVisto){
+  if(!opPreenchido||(!opSujo&&tempos!==opVisto)){
     const f=$('#formOp');
     f.tempoAbertura.value=p.cfg.tempoAbertura;f.tempoAlarme.value=p.cfg.tempoAlarme;
     opPreenchido=true;opVisto=tempos}

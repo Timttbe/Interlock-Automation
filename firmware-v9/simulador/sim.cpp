@@ -1118,6 +1118,31 @@ void cenarioEntradaPresa() {
   confere(logTem(PA, "\"facial\" voltou ao normal", m), "e quando ele solta");
 }
 
+void cenarioPortariaSomeNoPedido() {
+  titulo("A portaria some da A no meio de um pedido: a A decide sozinha, e a portaria não diz que ela não abriu");
+  reiniciarTudo();
+  rodar(1500);
+  int sozinha = 0, errado = 0;
+  for (int k = 0; k < 8; k++) {  // a janela (portaria no ar ao pedir, fora no prazo) é de 1 s: varre o atraso
+    size_t m = marca(PORTARIA), ma = marca(PA);
+    calarEstadoDe = PORTARIA;
+    calarEstadoPara = PA;
+    reterRespostaA = true;
+    rodar(3800 + 125 * k);
+    acionar(PA, FACIAL);
+    rodar(1500);
+    bool abriu = liberada(PA);
+    if (abriu && logTem(PA, "decidindo sem ela", ma)) sozinha++;
+    if (abriu && logTem(PORTARIA, "não abriu o pedido liberado", m)) errado++;
+    calarEstadoDe = calarEstadoPara = -1;
+    reterRespostaA = false;
+    rodar(10000);
+  }
+  printf("         %d de 8 vezes a A decidiu sozinha depois de pedir\n", sozinha);
+  confere(sozinha > 0, "a A pediu, a portaria sumiu antes do prazo, e a A decidiu sozinha");
+  confere(errado == 0, "a portaria nunca registra 'não abriu' para a A que abriu");
+}
+
 int main(int argc, char** argv) {
   // simulador <n> [-v]: roda o cenário n (placas recém-ligadas); sem n, mostra quantos são.
   void (*cenarios[])() = {
@@ -1129,7 +1154,7 @@ int main(int argc, char** argv) {
       cenarioBotaoPortariaContraFacial, cenarioContas, cenarioDestino, cenarioComandoAtrasado, cenarioEstadoPerdido,
       cenarioBypassDesliga, cenarioComandoAntesDaResolucao, cenarioPedidoSemResposta,
       cenarioRoteadorCai, cenarioRoteadorCaiLiberada, cenarioRoteadorMudaCanal, cenarioOrdemDosCaminhos,
-      cenarioSumiuNaPassagem, cenarioEntradaPresa};
+      cenarioSumiuNaPassagem, cenarioEntradaPresa, cenarioPortariaSomeNoPedido};
   int total = sizeof(cenarios) / sizeof(cenarios[0]);
   if (argc < 2) {
     printf("%d\n", total);

@@ -173,7 +173,7 @@ Motivo vetoLocal(bool comBypass, unsigned long agora) {
 }
 
 // Portaria sem comunicação (então também sem notícia do bypass): decide com o que sabe da outra porta.
-void decidirSemPortaria(Origem origem, unsigned long agora) {
+Motivo decidirSemPortaria(Origem origem, unsigned long agora) {
   // Em modo seguro esta placa não fala com ninguém: com "liberar" seria uma porta solta com as outras duas
   // no ar. Bloqueia; quem está entre as portas sai pela outra (que a vê sem comunicação) ou pela botoeira.
   bool liberarSem = cfgOperacao.liberarSemComunicacao && !modoSeguro();
@@ -181,6 +181,7 @@ void decidirSemPortaria(Origem origem, unsigned long agora) {
   bool ok = motivoLibera(m);
   if (ok) liberar(origem, false, agora);
   anotarResultado(ok, m, origem, false, agora);
+  return m;
 }
 
 void enviarPedido(unsigned long agora) {
@@ -351,15 +352,16 @@ void atualizar(unsigned long agora) {
   if (pedido.ativo) {
     if (agora - pedido.inicio >= PRAZO_PEDIDO_MS) {
       pedido.ativo = false;
-      resolver(pedido.id, Motivo::PORTARIA_SEM_RESPOSTA);  // daqui em diante a resposta da portaria é ignorada
+      // resolver(): daqui em diante a resposta da portaria é ignorada, e o estado diz como terminou.
       if (portariaComunicando(agora)) {
         // A portaria está no ar (avisou o estado há pouco) e só a resposta não veio. Decidir
         // sozinha agora poderia liberar junto com uma porta que ela acabou de liberar e cujo
         // aviso também se perdeu: melhor negar, e a pessoa tenta de novo.
+        resolver(pedido.id, Motivo::PORTARIA_SEM_RESPOSTA);
         anotarResultado(false, Motivo::PORTARIA_SEM_RESPOSTA, pedido.origem, true, agora);
       } else {
         registrar("A portaria parou de responder: decidindo sem ela");
-        decidirSemPortaria(pedido.origem, agora);
+        resolver(pedido.id, decidirSemPortaria(pedido.origem, agora));
       }
     } else if (agora - pedido.ultimoEnvio >= REENVIO_COMANDO_MS) {
       enviarPedido(agora);

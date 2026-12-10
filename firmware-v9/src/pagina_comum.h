@@ -650,7 +650,7 @@ $('#formLogin').onsubmit=async ev=>{
   try{
     const j=await api('/api/entrar',new FormData(f));
     senhaDoLogin=j.trocarSenha?f.senha.value:'';f.senha.value='';
-    redePreenchida=false;opPreenchido=false;papelPreenchido=false;ciclo()}
+    redePreenchida=false;opPreenchido=false;opSujo=false;papelPreenchido=false;ciclo()}
   catch(e){erro.textContent=e.message;f.senha.select()}};
 $('#btnSair').onclick=async()=>{try{await api('/api/sair')}catch(e){}location.reload()};
 $('#btnReiniciar').onclick=async()=>{
@@ -746,13 +746,16 @@ $('#btnMaisRegistro').onclick=()=>carregarHistorico(true);
 
 // Formulário "Funcionamento" (cada página preenche os campos dela em desenhar()). A página da
 // placa sem papel não tem.
-// opVisto: o valor da placa quando o formulário foi preenchido; se ele mudar (outra sessão), preenche de novo.
-let opPreenchido=false,opVisto='';
-if($('#formOp'))$('#formOp').onsubmit=async ev=>{
-  ev.preventDefault();
-  const sc=ev.target.semComunicacao;
-  if(sc&&sc.value==='1'&&opVisto==='0'&&!confirm('Com "liberar", uma porta sem comunicação deixa de segurar a outra: as duas podem abrir juntas. Continuar?'))return;
-  if(await acao('/api/operacao',new FormData(ev.target)))opPreenchido=false};
+// opVisto: o valor da placa quando o formulário foi preenchido; se ele mudar (outra sessão), preenche de novo,
+// a não ser que a pessoa já tenha mexido nele (opSujo): aí vale o que ela salvar.
+let opPreenchido=false,opVisto='',opSujo=false;
+if($('#formOp')){
+  $('#formOp').oninput=()=>{opSujo=true};
+  $('#formOp').onsubmit=async ev=>{
+    ev.preventDefault();
+    const sc=ev.target.semComunicacao;
+    if(sc&&sc.value==='1'&&opVisto==='0'&&!confirm('Com "liberar", uma porta sem comunicação deixa de segurar a outra: as duas podem abrir juntas. Continuar?'))return;
+    if(await acao('/api/operacao',new FormData(ev.target))){opPreenchido=false;opSujo=false}}}
 mostrarPagina();
 )JS";
 

@@ -170,7 +170,12 @@ void atualizarRegistro(unsigned long agora) {
 }
 
 void descarregarRegistro() {
-  if (diario.pronto() && naFila) descarregarFila(millis());
+  // A fila inteira, LOTE por vez; se a flash parar de aceitar, desiste (o reinício não pode esperar).
+  while (diario.pronto() && naFila) {
+    uint8_t antes = naFila;
+    descarregarFila(millis());
+    if (naFila >= antes) break;
+  }
 }
 
 uint16_t numeroDoBoot() { return diario.boot(); }

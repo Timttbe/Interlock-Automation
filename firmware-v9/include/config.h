@@ -1,5 +1,5 @@
 #pragma once
-// Configuração de compilação do Interlock v8.
+// Configuração de compilação do Interlock v9.
 //
 // O que depende da placa (pinos, níveis dos relés, LED) vem do perfil em config/boards/<perfil>/,
 // escolhido pelo ambiente do platformio.ini. O que varia por unidade e muda em campo (papel da
@@ -18,7 +18,7 @@
 // Versão (vem do platformio.ini) e carimbo do build (scripts/carimbo.py): aparecem na página e
 // no registro de cada boot, para saber qual binário está rodando.
 #ifndef FW_VERSAO
-#define FW_VERSAO "8.0.0-dev"
+#define FW_VERSAO "9.0.0-dev"
 #endif
 #ifndef FW_CARIMBO
 #define FW_CARIMBO "sem carimbo"

@@ -144,7 +144,7 @@ Sistema. Mudou a tabela de partições? Então só pelo cabo, com erase.
 
 ## Arquivos de cada build
 
-Ficam em `%USERPROFILE%\.pio-build\interlock-v8\<ambiente>\`, fora do projeto: o linker não consegue gravar
+Ficam em `%USERPROFILE%\.pio-build\interlock-v9\<ambiente>\`, fora do projeto: o linker não consegue gravar
 o `firmware.map` num caminho com acento, como "Códigos". Os outros projetos da Wires fazem igual.
 
 | Arquivo | Para quê |
@@ -168,7 +168,7 @@ registro estragado, texto comprido, falha da flash, gravação que falha no meio
 Precisa de gcc e g++ no PATH (MSYS2/MinGW). O ambiente liga tudo estático (`scripts/testes_pc.py`) para
 não depender das DLLs do compilador.
 
-O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 33 cenários, e serve as
+O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 34 cenários, e serve as
 páginas para ver sem placa nenhuma.
 
 Antes de gravar nas placas: compile os dois ambientes, rode os testes, rode o simulador com os dois perfis
@@ -343,6 +343,12 @@ Prevenções (análise de falhas do Kiro, conferida no código e no simulador):
 - Facial, botão da porta ou botão da portaria acionado por mais de 10 s (fio em curto, leitor travado) vai
   para o registro, e a volta ao normal também. Antes aquele acesso parava de funcionar sem aviso.
 - A porta UDP que não abriu ao ligar é tentada de novo a cada 5 s.
+
+Revisão do Kiro (GPT) das correções acima:
+- A porta que pediu, ficou sem resposta e decidiu sozinha (a portaria saiu do ar no meio) avisa o resultado
+  dessa decisão; antes avisava "a portaria não respondeu", e a portaria registrava que ela não tinha aberto.
+- Antes de reiniciar, a fila inteira do registro vai para a flash (antes, só 4 eventos).
+- O formulário "Funcionamento" só acompanha uma mudança feita em outra sessão se a pessoa não tiver mexido nele.
 
 Achados de uma revisão da 8.0.3 (Codex, Kiro, simulador), conferidos no código:
 - Bypass desligado volta a valer na hora, também para as portas liberadas com ele: com as duas liberadas e
