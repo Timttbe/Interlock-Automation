@@ -273,6 +273,13 @@ void iniciarProtocolo(TratadorMensagem t) {
 
 void atualizarProtocolo(unsigned long agora) {
   if (!protocoloAtivo) return;
+  // A porta UDP não abriu ao ligar (falta de memória para o socket?): tenta de novo, sem parar o resto.
+  static unsigned long udpTentadoEm = 0;
+  if (!udpAberto && agora - udpTentadoEm >= 5000) {
+    udpTentadoEm = agora;
+    udpAberto = udp.begin(PORTA_UDP);
+    if (udpAberto) registrar("Porta UDP %u aberta", PORTA_UDP);
+  }
   atualizarEspNow(agora);
   for (int i = 0; i < 8 && udpAberto; i++) {
     int tamanho = udp.parsePacket();

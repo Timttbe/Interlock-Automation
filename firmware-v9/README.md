@@ -161,14 +161,14 @@ Na 8.0.3, o `firmware.bin` tem 1.085.584 bytes, 55,2% do slot de 1920 KiB. Acima
 pio test -e testes_pc
 ```
 
-São 48 testes no PC: as regras do intertravamento e a anti-repetição das mensagens (26, inclusive a sessão
+São 49 testes no PC: as regras do intertravamento e a anti-repetição das mensagens (27, inclusive a sessão
 velha que já saiu da lista das antigas), os registros da NVS (9: CRC, magic, versão e tamanho errados, bit
 trocado, bloco cortado, sem espaço) e o diário (13: volta na partição, setor apagado, gravação interrompida,
 registro estragado, texto comprido, falha da flash, gravação que falha no meio).
 Precisa de gcc e g++ no PATH (MSYS2/MinGW). O ambiente liga tudo estático (`scripts/testes_pc.py`) para
 não depender das DLLs do compilador.
 
-O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 31 cenários, e serve as
+O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 33 cenários, e serve as
 páginas para ver sem placa nenhuma.
 
 Antes de gravar nas placas: compile os dois ambientes, rode os testes, rode o simulador com os dois perfis
@@ -253,11 +253,13 @@ portaria continua mandando. A lista de contas, a página e o OTA seguem só pela
 - A página e o OTA usam HTTP sem criptografia. Quem estiver na rede do prédio e conseguir escutar o tráfego
   vê senha e cookie. Por isso, as placas devem ficar numa rede só delas.
 - A regra "sem comunicação" é uma só, a da portaria, e o padrão é bloquear: sem rede, quem está entre as
-  portas sai pela botoeira de emergência. Com "Liberar", as duas portas podem abrir juntas sem rede. Cada
-  porta guarda a última regra que recebeu: mudada com uma porta fora do ar, ela só fica sabendo quando
-  voltar. Em modo seguro, a placa não avisa o próprio estado às outras.
+  portas sai pela botoeira de emergência. Com "Liberar", as duas portas podem abrir juntas sem rede (desde a
+  9.0.0, não nos primeiros 35 s depois de a outra sumir aberta ou destravada). Cada porta guarda a última
+  regra que recebeu: mudada com uma porta fora do ar, ela só fica sabendo quando voltar. Em modo seguro, a
+  placa não avisa o próprio estado às outras e, desde a 9.0.0, não abre pela regra "liberar".
 - O eletroímã não é supervisionado: a placa sabe do relé, não se o ímã tem energia. Com a botoeira de
-  emergência apertada, ou a fonte do ímã desligada, a página mostra "travando" com a porta solta. Um ímã
+  emergência apertada, ou a fonte do ímã desligada, a página mostra "travando" com a porta solta (desde a
+  9.0.0, a porta aberta assim dá o alarme na portaria em 3 s). Um ímã
   com contato de estado, ou um segundo contato na botoeira, ligado numa entrada livre resolveria (não feito).
 - As entradas são contato seco para o GND, sem supervisão do fio: o fio do sensor rompido parece porta
   aberta (seguro), mas em curto parece porta fechada, e a chave do bypass em curto liga o bypass.
@@ -326,8 +328,21 @@ Roteador fora do ar:
 - O IP de cada placa vem só do UDP e é esquecido depois de `SEM_COMUNICACAO_MS` sem UDP (os envios diretos
   passam a broadcast).
 - A página mostra o canal e se o ESP-NOW está ativo.
-- Buzzer da portaria: uma porta que some no meio do alarme (placa sem energia, rádio cortado) segue tocando
-  até voltar a comunicar. Antes o buzzer calava, como se a porta tivesse fechado. Reiniciar a portaria cala.
+
+Prevenções (análise de falhas do Kiro, conferida no código e no simulador):
+- Porta aberta sem ter sido liberada (forçada, botoeira de emergência, eletroímã sem força, relé colado, ou já
+  aberta quando a placa liga) dá o alarme na portaria em 3 s (`ALARME_FORCADA_MS`), não em 60 s. Abrir até
+  2 s depois de travar ainda conta como a mesma passagem (`TOLERANCIA_FIM_LIBERACAO_MS`).
+- Buzzer da portaria: uma porta que some em alarme (placa sem energia, rádio cortado) segue tocando; uma que
+  some aberta dá um toque curto a cada 2 s. Nos dois casos, até ela voltar a comunicar (reiniciar a portaria
+  também cala). Antes o buzzer calava, como se a porta tivesse fechado.
+- Regra "liberar": se a outra porta sumiu aberta ou destravada, espera 30 s (`SEGURAR_OCUPADA_MS`) antes de
+  soltar esta, porque a placa pode ter caído no meio de uma passagem. Motivo novo: 13.
+- Em modo seguro, a porta não abre pela regra "liberar" (ela não fala com ninguém; com as outras duas no ar,
+  seria uma porta solta). Quem está entre as portas sai pela outra, que a vê sem comunicação.
+- Facial, botão da porta ou botão da portaria acionado por mais de 10 s (fio em curto, leitor travado) vai
+  para o registro, e a volta ao normal também. Antes aquele acesso parava de funcionar sem aviso.
+- A porta UDP que não abriu ao ligar é tentada de novo a cada 5 s.
 
 Achados de uma revisão da 8.0.3 (Codex, Kiro, simulador), conferidos no código:
 - Bypass desligado volta a valer na hora, também para as portas liberadas com ele: com as duas liberadas e

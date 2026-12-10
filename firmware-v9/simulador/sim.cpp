@@ -317,6 +317,10 @@ void acionar(int d, int pino, unsigned long ms = 150) {
   placas[d].entrada[pino] = 1;
 }
 void porta(int d, bool aberta) { placas[d].entrada[SENSOR] = aberta ? 1 : 0; }
+void desligar(int d) {  // sem energia: a placa para e os relés e buzzers soltam
+  placas[d].ligada = false;
+  for (int& s : placas[d].saida) s = -1;
+}
 
 size_t marca(int d) { return placas[d].log.size(); }
 bool logTem(int d, const char* trecho, size_t desde = 0) {
@@ -413,7 +417,7 @@ void cenarioAlarme() {
   rodar(61000);
   confere(buzzer(PA), "de novo em alarme");
   size_t m = marca(PORTARIA);
-  placas[PA].ligada = false;  // a placa da A some no meio do alarme (energia, rádio)
+  desligar(PA);  // a placa da A some no meio do alarme (energia, rádio)
   rodar(8000);
   confere(buzzer(PA), "a A sumiu tocando: o buzzer segue");
   confere(logTem(PORTARIA, "sem comunicação durante o alarme", m), "a portaria registra");
@@ -746,7 +750,7 @@ void cenarioEstadoPerdido() {
 }
 
 void cenarioPortaForcada() {
-  titulo("Porta forçada e sensor com fio rompido");
+  titulo("Porta forçada (ou fio do sensor rompido): alarme na portaria em 3 s; empurrar no fim da liberação não conta");
   reiniciarTudo();
   size_t m = marca(PA);
   porta(PA, true);
@@ -754,8 +758,23 @@ void cenarioPortaForcada() {
   confere(logTem(PA, "abriu sem estar liberada", m), "A registrou abertura sem liberação");
   acionar(PB, FACIAL);
   confere(!liberada(PB), "B bloqueada enquanto A está aberta");
-  rodar(61000);
-  confere(buzzer(PA), "fio rompido (A sempre 'aberta'): alarme na portaria");
+  rodar(2000);
+  confere(!buzzer(PA), "2,5 s: ainda sem alarme");
+  rodar(1000);
+  confere(buzzer(PA) && logTem(PA, "ALARME: porta aberta sem liberação", m), "3,5 s: alarme de porta forçada na portaria");
+  porta(PA, false);
+  rodar(300);
+  confere(!buzzer(PA), "fechou: alarme encerrado");
+
+  acionar(PA, FACIAL);  // liberada por 5 s, e ninguém abre
+  rodar(5000);
+  confere(!liberada(PA), "o tempo acabou e a A travou");
+  m = marca(PA);
+  porta(PA, true);  // empurrou no instante do fim: o eletroímã ainda não segurou
+  rodar(5000);
+  confere(logTem(PA, "logo depois de travar", m) && !buzzer(PA), "abrir no fim da liberação não dá o alarme rápido");
+  rodar(56000);
+  confere(buzzer(PA), "mas aberta por mais de 60 s dá o alarme normal");
 }
 
 void cenarioPerdaPesada() {
@@ -1060,6 +1079,45 @@ void cenarioOrdemDosCaminhos() {
           "a cópia não gera nova resposta nem nova liberação");
 }
 
+void cenarioSumiuNaPassagem() {
+  titulo("Regra 'liberar' e a placa da A cai no meio da passagem: a B espera 30 s e a portaria avisa");
+  reiniciarTudo();
+  regra(PORTARIA, true);
+  rodar(2000);
+  acionar(PA, FACIAL);
+  porta(PA, true);
+  rodar(200);
+  size_t m = marca(PORTARIA);
+  desligar(PA);  // sem energia com a porta aberta
+  rodar(6000);   // passa o prazo de notícia
+  acionar(PB, FACIAL);
+  confere(!liberada(PB), "a A sumiu aberta: mesmo com 'liberar', a B ainda espera");
+  bool tocou = false;
+  for (int k = 0; k < 50; k++) {
+    rodar(50);
+    tocou = tocou || buzzer(PA);
+  }
+  confere(tocou && logTem(PORTARIA, "com a porta aberta", m), "a portaria avisa com toques curtos no buzzer da A");
+  rodar(30000);
+  acionar(PB, FACIAL);
+  confere(liberada(PB), "35 s depois vale a regra 'liberar': a B abre");
+}
+
+void cenarioEntradaPresa() {
+  titulo("Facial e botão da portaria presos: a placa avisa no registro");
+  reiniciarTudo();
+  size_t m = marca(PA), mp = marca(PORTARIA);
+  placas[PA].entrada[FACIAL] = 0;
+  placas[PORTARIA].entrada[BOTAO_B] = 0;
+  rodar(11000);
+  confere(logTem(PA, "\"facial\" acionado há mais de 10 s", m), "a A registra o facial preso");
+  confere(logTem(PORTARIA, "\"botão B da portaria\" acionado há mais de 10 s", mp), "a portaria registra o botão B preso");
+  placas[PA].entrada[FACIAL] = 1;
+  placas[PORTARIA].entrada[BOTAO_B] = 1;
+  rodar(300);
+  confere(logTem(PA, "\"facial\" voltou ao normal", m), "e quando ele solta");
+}
+
 int main(int argc, char** argv) {
   // simulador <n> [-v]: roda o cenário n (placas recém-ligadas); sem n, mostra quantos são.
   void (*cenarios[])() = {
@@ -1070,7 +1128,8 @@ int main(int argc, char** argv) {
       cenarioPortaForcada, cenarioPerdaPesada, cenarioEstouroMillis, cenarioSemPortariaComPerda,
       cenarioBotaoPortariaContraFacial, cenarioContas, cenarioDestino, cenarioComandoAtrasado, cenarioEstadoPerdido,
       cenarioBypassDesliga, cenarioComandoAntesDaResolucao, cenarioPedidoSemResposta,
-      cenarioRoteadorCai, cenarioRoteadorCaiLiberada, cenarioRoteadorMudaCanal, cenarioOrdemDosCaminhos};
+      cenarioRoteadorCai, cenarioRoteadorCaiLiberada, cenarioRoteadorMudaCanal, cenarioOrdemDosCaminhos,
+      cenarioSumiuNaPassagem, cenarioEntradaPresa};
   int total = sizeof(cenarios) / sizeof(cenarios[0]);
   if (argc < 2) {
     printf("%d\n", total);

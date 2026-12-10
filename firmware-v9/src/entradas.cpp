@@ -1,5 +1,15 @@
 #include "entradas.h"
 #include <driver/gpio.h>
+#include "config.h"
+#include "registro.h"
+
+void avisarSePresa(Entrada& e, const char* nome, unsigned long agora) {
+  bool presa = e.ativa() && agora - e.mudouEm() >= ENTRADA_TRAVADA_MS;
+  if (presa == e.presaAvisada) return;
+  e.presaAvisada = presa;
+  if (presa) registrar("ATENÇÃO: \"%s\" acionado há mais de %d s (fio em curto ou leitor travado?)", nome, ENTRADA_TRAVADA_MS / 1000);
+  else registrar("\"%s\" voltou ao normal", nome);
+}
 
 void Entrada::iniciar() {
   pinMode(pino_, INPUT_PULLUP);

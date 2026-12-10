@@ -8,8 +8,9 @@
 // essa porta como "em liberação" e segura a outra até a porta mostrar que já resolveu aquele "abrir",
 // ou que não o aceita mais (tratarEstadoPorta).
 //
-// O buzzer de cada porta toca enquanto ela avisa que está aberta há mais que o tempo de alarme, e segue
-// tocando se ela sumir no meio do alarme, até voltar a comunicar.
+// O buzzer de cada porta toca enquanto ela avisa que está aberta há mais que o tempo de alarme (ou aberta
+// sem liberação: ALARME_FORCADA_MS). Se ela sumir em alarme, segue tocando; se sumir aberta, dá um toque
+// curto a cada 2 s. Nos dois casos, até ela voltar a comunicar.
 
 #include "porteiro.h"
 #include "config.h"
@@ -191,6 +192,8 @@ VisaoPorta visaoDaPorta(Papel porta, unsigned long agora) {
   v.comunicando = p.noticia.recente(agora);
   v.liberada = p.liberada;
   v.aberta = p.aberta;
+  v.ocupadaHaPouco = !v.comunicando && p.noticia.recebida && (p.aberta || p.liberada) &&
+                     agora - p.noticia.em < SEM_COMUNICACAO_MS + SEGURAR_OCUPADA_MS;
   return v;
 }
 
@@ -242,6 +245,8 @@ void iniciar() {
 void atualizar(unsigned long agora) {
   if (botaoA.atualizar(agora) && botaoA.ativa()) abrirPelaPortaria(Papel::PORTA_A, Origem::BOTAO_PORTARIA, agora);
   if (botaoB.atualizar(agora) && botaoB.ativa()) abrirPelaPortaria(Papel::PORTA_B, Origem::BOTAO_PORTARIA, agora);
+  avisarSePresa(botaoA, "botão A da portaria", agora);
+  avisarSePresa(botaoB, "botão B da portaria", agora);
   if (chave.atualizar(agora)) {
     bypassLigado = chave.ativa();
     ultimoPelaChave = true;
@@ -275,15 +280,16 @@ void atualizar(unsigned long agora) {
       p.emLiberacao = false;
     }
 
-    // Porta que some tocando (placa sem energia, rádio cortado) segue tocando até ela voltar: o
-    // silêncio não quer dizer que fechou. Só não começa a tocar sem notícia.
+    // Porta que some aberta ou tocando (placa sem energia, rádio cortado): o silêncio não quer dizer que
+    // fechou. Em alarme segue tocando; aberta dá um toque curto a cada 2 s. Até ela voltar a comunicar.
     bool comunicando = visaoDaPorta(p.papel, agora).comunicando;
-    bool sumiuTocando = p.buzzer && p.alarme && !comunicando;
-    if (sumiuTocando && !p.sumiuTocando)
-      registrar("%s sem comunicação durante o alarme: o buzzer segue até ela voltar", nomeExibicao(p.papel));
-    p.sumiuTocando = sumiuTocando;
-    p.buzzer = p.alarme && (comunicando || sumiuTocando);
-    bool tocar = p.buzzer && (!BUZZER_INTERMITENTE || (agora / 500) % 2 == 0);
+    bool sumiu = !comunicando && p.noticia.recebida && (p.aberta || p.alarme);
+    if (sumiu && !p.sumiu)
+      registrar("%s sem comunicação %s: o buzzer avisa até ela voltar", nomeExibicao(p.papel),
+                p.alarme ? "durante o alarme" : "com a porta aberta");
+    p.sumiu = sumiu;
+    p.buzzer = (comunicando && p.alarme) || sumiu;
+    bool tocar = p.alarme ? p.buzzer && (!BUZZER_INTERMITENTE || (agora / 500) % 2 == 0) : sumiu && agora % 2000 < 150;
     buzzer(i).ligar(tocar);
   }
 

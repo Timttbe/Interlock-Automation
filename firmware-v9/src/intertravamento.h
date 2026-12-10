@@ -21,6 +21,9 @@ struct VisaoPorta {
   bool comunicando = false;  // recebeu o estado dela há pouco
   bool liberada = false;     // eletroímã solto
   bool aberta = false;       // sensor indica aberta
+  // Sem comunicação, mas a última notícia (de há pouco) era de porta aberta ou liberada: a placa pode ter
+  // caído no meio da passagem. Segura a regra "liberar" (decidirAbertura).
+  bool ocupadaHaPouco = false;
 };
 
 // Resultado de um pedido de abertura. Os números vão nas mensagens entre as placas:
@@ -39,8 +42,9 @@ enum class Motivo : uint8_t {
   DESCONHECIDO = 10,
   PORTARIA_SEM_RESPOSTA = 11,
   COMANDO_ATRASADO = 12,
+  OUTRA_SUMIU_OCUPADA = 13,
 };
-constexpr long MOTIVO_MAXIMO = 12;
+constexpr long MOTIVO_MAXIMO = 13;
 
 // Quem pediu a abertura. Os códigos vão nas mensagens entre as placas.
 enum class Origem : uint8_t { FACIAL, BOTAO, PAGINA_PORTA, BOTAO_PORTARIA, PAGINA_PORTARIA, DESCONHECIDA };

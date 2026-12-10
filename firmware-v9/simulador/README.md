@@ -36,7 +36,7 @@ simulador a reinicia (cenários 13, 14 e 20).
 | 0 | As placas se acham na rede e começam travadas |
 | 1 | Facial na A libera; B bloqueada com A liberada e com A aberta depois do tempo |
 | 2 | A porta trava assim que abre e fecha |
-| 3 | Alarme: buzzer na portaria depois de 60 s aberta, desliga ao fechar |
+| 3 | Alarme: buzzer na portaria depois de 60 s aberta, desliga ao fechar; a placa da porta some no meio do alarme e o buzzer segue até ela voltar |
 | 4 | Botões da portaria respeitam o intertravamento |
 | 5 | Chave de bypass libera as duas |
 | 6, 7 | Facial nas duas quase ao mesmo tempo, 60 vezes, sem e com 25% de perda de pacotes |
@@ -46,7 +46,7 @@ simulador a reinicia (cenários 13, 14 e 20).
 | 11, 12 | Rádio sem comunicação em todas (sem Wi-Fi e sem ESP-NOW), regras "liberar" e "bloquear" (mudada só na portaria: as portas copiam) |
 | 13 | Portaria reinicia no meio do uso: logo depois de ligar ela só decide se já ouviu a outra porta, e a porta nunca decide sozinha com ela no ar |
 | 14 | Ataque: mensagem "abrir" gravada e reenviada, alterada, e depois de a porta reiniciar |
-| 15 | Porta forçada e sensor com fio rompido |
+| 15 | Porta forçada (ou fio do sensor rompido): alarme na portaria em 3 s; abrir no instante em que a liberação acaba não conta; aberta por 60 s, alarme normal |
 | 16 | Wi-Fi ruim (30% de perda) no uso normal |
 | 17 | Contador `millis()` estourando (placa ligada há 49,7 dias) |
 | 18 | Sem portaria e com 25% de perda, facial nas duas quase juntos |
@@ -62,6 +62,8 @@ simulador a reinicia (cenários 13, 14 e 20).
 | 28 | Roteador cai durante uma passagem: a outra porta segue travada e o buzzer chega na portaria |
 | 29 | Roteador volta em outro canal: as placas mudam uma de cada vez e as contas voltam a sincronizar |
 | 30 | Um estado novo chega antes do comando; a cópia do comando pelo outro caminho é descartada |
+| 31 | Regra "liberar" e a placa da A cai no meio da passagem: a B espera 30 s e a portaria avisa com toques curtos |
+| 32 | Facial da A e botão B da portaria presos por mais de 10 s: as placas registram, e a volta ao normal também |
 
 O ESP-NOW fica ligado em todos os cenários, como no firmware, com fila, atraso e perda próprios (só os
 cenários 11 e 12 desligam os dois caminhos). Um quadro de ESP-NOW acima de 250 bytes conta como falha. A troca

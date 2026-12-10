@@ -41,6 +41,9 @@ Saida sinaleira(PINO_SINALEIRA, RELE_ATIVO_EM);
 
 EstadoPorta est;
 bool abriuNaLiberacao = false;  // o sensor abriu durante a liberação: trava quando fechar
+bool abriuSemLiberacao = false;  // aberta sem liberação, ou já aberta ao ligar: alarme em ALARME_FORCADA_MS
+bool jaTravou = false;
+unsigned long travouEm = 0;
 
 // Pedido esperando a resposta da portaria
 struct {
@@ -91,6 +94,9 @@ VisaoPorta visaoOutra(unsigned long agora) {
   v.comunicando = infoOutra.noticia.recente(agora);
   v.liberada = infoOutra.liberada;
   v.aberta = infoOutra.aberta;
+  // Na volta do millis() (49,7 dias sem notícia) pode segurar uma vez mais 35 s: lado seguro.
+  v.ocupadaHaPouco = !v.comunicando && infoOutra.noticia.recebida && (infoOutra.aberta || infoOutra.liberada) &&
+                     agora - infoOutra.noticia.em < SEM_COMUNICACAO_MS + SEGURAR_OCUPADA_MS;
   return v;
 }
 
@@ -119,6 +125,7 @@ void liberar(Origem origem, bool comBypass, unsigned long agora) {
   est.comBypass = comBypass;
   est.origem = origem;
   abriuNaLiberacao = sensor.ativa();  // se já estava aberta, trava assim que fechar
+  abriuSemLiberacao = false;
   fimDaLiberacao = agora + est.duracaoMs;  // antes de ligar: um disparo antigo não corta esta liberação
   ima.ligar(true);
   sinaleira.ligar(true);
@@ -135,6 +142,8 @@ void travar(const char* motivo) {
   if (!est.liberada) return;
   est.liberada = false;
   est.comBypass = false;  // senão o "lbp" do estado seguiria ligado depois de travar
+  jaTravou = true;
+  travouEm = millis();
   ima.ligar(false);
   sinaleira.ligar(false);
   agenda.mudou();
@@ -165,8 +174,10 @@ Motivo vetoLocal(bool comBypass, unsigned long agora) {
 
 // Portaria sem comunicação (então também sem notícia do bypass): decide com o que sabe da outra porta.
 void decidirSemPortaria(Origem origem, unsigned long agora) {
-  Motivo m = iniciando() ? Motivo::INICIANDO
-                         : decidirAbertura(visaoOutra(agora), false, false, cfgOperacao.liberarSemComunicacao);
+  // Em modo seguro esta placa não fala com ninguém: com "liberar" seria uma porta solta com as outras duas
+  // no ar. Bloqueia; quem está entre as portas sai pela outra (que a vê sem comunicação) ou pela botoeira.
+  bool liberarSem = cfgOperacao.liberarSemComunicacao && !modoSeguro();
+  Motivo m = iniciando() ? Motivo::INICIANDO : decidirAbertura(visaoOutra(agora), false, false, liberarSem);
   bool ok = motivoLibera(m);
   if (ok) liberar(origem, false, agora);
   anotarResultado(ok, m, origem, false, agora);
@@ -275,6 +286,7 @@ void iniciar() {
   args.name = "fimLiberacao";
   if (esp_timer_create(&args, &temporizador) != ESP_OK) temporizador = nullptr;  // segue sem a reserva (avisa no laço)
   sensor.iniciar();
+  abriuSemLiberacao = sensor.ativa();  // aberta ao ligar: ninguém a liberou nesta vida da placa
   facial.iniciar();
   botao.iniciar();
 }
@@ -289,6 +301,8 @@ void atualizar(unsigned long agora) {
   infoPortaria.noticia.atualizar(agora);
   if (facial.atualizar(agora) && facial.ativa()) pedirAbertura(Origem::FACIAL, agora);
   if (botao.atualizar(agora) && botao.ativa()) pedirAbertura(Origem::BOTAO, agora);
+  avisarSePresa(facial, "facial", agora);
+  avisarSePresa(botao, "botão", agora);
 
   if (sensor.atualizar(agora)) {
     agenda.mudou();
@@ -296,9 +310,13 @@ void atualizar(unsigned long agora) {
       if (est.liberada) {
         abriuNaLiberacao = true;
       } else {
-        registrar("Porta abriu sem estar liberada (forçada, ou eletroímã sem força?)");
+        // Logo depois de travar ainda é a mesma passagem: o eletroímã leva um instante para segurar.
+        abriuSemLiberacao = !jaTravou || static_cast<long>(agora - travouEm) >= static_cast<long>(TOLERANCIA_FIM_LIBERACAO_MS);
+        registrar(abriuSemLiberacao ? "Porta abriu sem estar liberada (forçada, botoeira ou eletroímã sem força?)"
+                                    : "Porta abriu logo depois de travar (fim da passagem)");
       }
     } else {
+      abriuSemLiberacao = false;
       if (est.alarme) registrar("Porta fechada: alarme encerrado");
       est.alarme = false;
       if (TRAVAR_AO_FECHAR && est.liberada && abriuNaLiberacao) travar("a porta abriu e fechou");
@@ -313,10 +331,14 @@ void atualizar(unsigned long agora) {
     sinaleira.ligar(true);
   }
 
-  if (!est.alarme && sensor.ativa() && agora - sensor.mudouEm() >= cfgOperacao.tempoAlarmeS * 1000UL) {
+  unsigned long limiteAlarme = cfgOperacao.tempoAlarmeS * 1000UL;
+  bool forcada = abriuSemLiberacao && ALARME_FORCADA_MS < limiteAlarme;
+  if (forcada) limiteAlarme = ALARME_FORCADA_MS;
+  if (!est.alarme && sensor.ativa() && agora - sensor.mudouEm() >= limiteAlarme) {
     est.alarme = true;
     agenda.mudou();
-    registrar("ALARME: porta aberta há mais de %u s", cfgOperacao.tempoAlarmeS);
+    if (forcada) registrar("ALARME: porta aberta sem liberação (forçada, botoeira ou eletroímã sem força?)");
+    else registrar("ALARME: porta aberta há mais de %u s", cfgOperacao.tempoAlarmeS);
   }
 
   // Com o bypass ligado as duas podem ficar liberadas. Desligado (ou sem notícia da portaria), o

@@ -61,6 +61,16 @@ void test_sem_comunicacao_segue_a_regra() {
   confere(Motivo::LIBERADO_SEM_COMUNICACAO, decidirAbertura(SEM_COMUNICACAO_ABERTA, false, false, true));
 }
 
+// A outra sumiu há pouco aberta ou liberada (placa caiu no meio da passagem): "liberar" espera.
+void test_sumiu_ocupada_segura_a_regra_liberar() {
+  VisaoPorta sumiu = SEM_COMUNICACAO_ABERTA;
+  sumiu.ocupadaHaPouco = true;
+  confere(Motivo::OUTRA_SUMIU_OCUPADA, decidirAbertura(sumiu, false, false, true));
+  confere(Motivo::OUTRA_SEM_COMUNICACAO, decidirAbertura(sumiu, false, false, false));
+  confere(Motivo::LIBERADO_BYPASS, decidirAbertura(sumiu, false, true, true));
+  TEST_ASSERT_FALSE(motivoLibera(Motivo::OUTRA_SUMIU_OCUPADA));
+}
+
 void test_em_liberacao_vale_mesmo_sem_comunicacao() {
   confere(Motivo::OUTRA_EM_LIBERACAO, decidirAbertura(SEM_COMUNICACAO, true, false, true));
 }
@@ -240,6 +250,7 @@ static int rodarTestes() {
   RUN_TEST(test_nao_abre_com_a_outra_em_liberacao);
   RUN_TEST(test_bypass_libera_sempre);
   RUN_TEST(test_sem_comunicacao_segue_a_regra);
+  RUN_TEST(test_sumiu_ocupada_segura_a_regra_liberar);
   RUN_TEST(test_em_liberacao_vale_mesmo_sem_comunicacao);
   RUN_TEST(test_quem_libera);
   RUN_TEST(test_motivo_vindo_da_rede);

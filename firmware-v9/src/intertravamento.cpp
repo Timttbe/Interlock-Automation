@@ -18,6 +18,7 @@ const char* textoMotivo(Motivo m) {
     case Motivo::SEM_RESPOSTA: return "a porta não respondeu";
     case Motivo::PORTARIA_SEM_RESPOSTA: return "a portaria não respondeu, tente de novo";
     case Motivo::COMANDO_ATRASADO: return "o comando chegou atrasado, tente de novo";
+    case Motivo::OUTRA_SUMIU_OCUPADA: return "a outra porta ficou sem comunicação aberta ou destravada; espere";
     case Motivo::DESCONHECIDO: break;
   }
   return "motivo desconhecido (firmwares de versões diferentes?)";
@@ -67,7 +68,8 @@ Motivo decidirAbertura(const VisaoPorta& outra, bool outraEmLiberacao, bool bypa
   if (bypass) return Motivo::LIBERADO_BYPASS;
   if (outraEmLiberacao) return Motivo::OUTRA_EM_LIBERACAO;
   if (!outra.comunicando) {
-    return liberarSemComunicacao ? Motivo::LIBERADO_SEM_COMUNICACAO : Motivo::OUTRA_SEM_COMUNICACAO;
+    if (!liberarSemComunicacao) return Motivo::OUTRA_SEM_COMUNICACAO;
+    return outra.ocupadaHaPouco ? Motivo::OUTRA_SUMIU_OCUPADA : Motivo::LIBERADO_SEM_COMUNICACAO;
   }
   if (outra.liberada) return Motivo::OUTRA_LIBERADA;
   if (outra.aberta) return Motivo::OUTRA_ABERTA;

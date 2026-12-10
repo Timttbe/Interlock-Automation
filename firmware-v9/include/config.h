@@ -52,6 +52,15 @@
 #define DEBOUNCE_SENSOR_MS 80
 #define DEBOUNCE_CHAVE_MS 100
 #define ENTRADA_TRAVADA_MS 10000  // facial/botão acionado por mais que isso = fio em curto?
+// Porta aberta sem ter sido liberada (forçada, botoeira de emergência, eletroímã sem força, relé colado, ou já
+// aberta quando a placa ligou): alarme na portaria depois disso, em vez do tempo de alarme. Abrir até
+// TOLERANCIA_FIM_LIBERACAO_MS depois de travar ainda é a mesma passagem. Para desligar, use um valor maior
+// que o tempo de alarme.
+#define ALARME_FORCADA_MS 3000UL
+#define TOLERANCIA_FIM_LIBERACAO_MS 2000UL
+// Porta que sumiu (placa sem energia, rádio cortado) aberta ou liberada: por esse tempo a regra "liberar"
+// não solta a outra porta, porque alguém pode estar no meio da passagem.
+#define SEGURAR_OCUPADA_MS 30000UL
 
 #define PORTA_UDP 4211
 #define INTERVALO_ESTADO_MS 1000  // cada placa avisa o próprio estado nesse intervalo e quando ele muda

@@ -36,7 +36,7 @@ struct PortaNaPortaria {
   uint32_t reservaRef = 0;   // seq da porta em que ela se baseou
   unsigned long reservaEm = 0;
   bool buzzer = false;
-  bool sumiuTocando = false;  // ficou sem comunicação com o buzzer tocando: segue tocando
+  bool sumiu = false;  // sem comunicação com a porta aberta ou em alarme: o buzzer avisa (porteiro.cpp)
   ResultadoComando resultado;
 };
 

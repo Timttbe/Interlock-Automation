@@ -17,6 +17,7 @@ class Entrada {
   unsigned long mudouEm() const { return mudouEm_; }  // quando o estado filtrado mudou pela última vez
   uint32_t acionamentos() const { return acionamentos_; }
   uint8_t pino() const { return pino_; }
+  bool presaAvisada = false;  // de avisarSePresa
 
  private:
   uint8_t pino_;
@@ -49,3 +50,7 @@ class Saida {
   uint8_t nivelAtivo_;
   bool ligada_ = false;
 };
+
+// Só a borda pede abertura: uma entrada presa (fio em curto, leitor travado) faria aquele acesso sumir sem
+// aviso. Registra quando ela fica acionada mais que ENTRADA_TRAVADA_MS e quando solta.
+void avisarSePresa(Entrada& e, const char* nome, unsigned long agora);
