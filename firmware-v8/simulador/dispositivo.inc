@@ -98,3 +98,5 @@ bool JUNTA(INSTANCIA, _conferirSenha)(const char* nome, const char* senha) {
   return INSTANCIA::conferirSenha(nome, senha, nivel);
 }
 uint32_t JUNTA(INSTANCIA, _versaoContas)() { return INSTANCIA::versaoContas(); }
+// Botão do bypass na página da portaria
+void JUNTA(INSTANCIA, _bypassPagina)(int ligar) { INSTANCIA::portaria::definirBypassDaPagina(ligar != 0, "simulador"); }

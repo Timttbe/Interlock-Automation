@@ -38,7 +38,8 @@ typedef uint32_t (*FnVersaoContas)();
   bool n##_definirSenha(const char*, const char*);  \
   bool n##_conferirSenha(const char*, const char*); \
   uint32_t n##_versaoContas();                     \
-  void n##_restaurarAdmin();
+  void n##_restaurarAdmin();                       \
+  void n##_bypassPagina(int);
 INSTANCIA_EXTERNA(porteiro)
 INSTANCIA_EXTERNA(porteiro_r)
 INSTANCIA_EXTERNA(porta_a)
@@ -53,11 +54,12 @@ struct Instancia {
   FnConferirSenha conferirSenha;
   FnVersaoContas versaoContas;
   FnVoid restaurarAdmin;
+  FnRegra bypassPagina;
   bool usada;
 };
 #define INSTANCIA(n)                                                                                         \
   {n##_setup, n##_loop, n##_regra, n##_criarConta, n##_apagarConta, n##_definirSenha, n##_conferirSenha, \
-   n##_versaoContas, n##_restaurarAdmin, false}
+   n##_versaoContas, n##_restaurarAdmin, n##_bypassPagina, false}
 Instancia I_PORTEIRO = INSTANCIA(porteiro);
 Instancia I_PORTEIRO_R = INSTANCIA(porteiro_r);
 Instancia I_PORTA_A = INSTANCIA(porta_a);
@@ -232,6 +234,11 @@ void regra(int d, bool liberar) {
   placas[d].inst->regra(liberar);
 }
 
+void bypassPagina(bool ligar) {
+  atual = PORTARIA;
+  placas[PORTARIA].inst->bypassPagina(ligar);
+}
+
 // Contas: cada chamada roda "dentro" da placa d (as contas ficam na memória de cada uma).
 bool criarConta(int d, const char* nome, const char* senha) {
   atual = d;
@@ -388,6 +395,29 @@ void cenarioBypass() {
   rodar(100);
   acionar(PB, FACIAL);
   confere(!liberada(PB), "bypass desligado e A aberta: B bloqueada de novo");
+
+  // Chave e página mandam no mesmo bypass: vale o último comando.
+  porta(PA, false);
+  rodar(6000);
+  placas[PORTARIA].entrada[CHAVE] = 0;  // chave ligada...
+  rodar(300);
+  bypassPagina(false);                  // ...e a página desliga
+  rodar(300);
+  porta(PA, true);
+  rodar(100);
+  acionar(PB, FACIAL);
+  confere(!liberada(PB), "chave ligada e bypass desligado pela página: B bloqueada");
+  porta(PA, false);
+  rodar(6000);
+  placas[PORTARIA].entrada[CHAVE] = 1;  // desligar e ligar a chave liga de novo
+  rodar(300);
+  placas[PORTARIA].entrada[CHAVE] = 0;
+  bypassEsperado = true;
+  rodar(300);
+  acionar(PA, FACIAL);
+  porta(PA, true);
+  acionar(PB, FACIAL);
+  confere(liberada(PA) && liberada(PB), "chave mexida depois da página: bypass ligado de novo");
 }
 
 void cenarioSimultaneos(int repeticoes, double perdaPacotes) {

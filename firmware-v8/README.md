@@ -149,7 +149,7 @@ o `firmware.map` num caminho com acento, como "Códigos". Os outros projetos da 
 | `firmware.factory.bin` | primeira gravação, no endereço `0x0` (bootloader, partições e firmware) |
 | `release.txt` | versão, carimbo, tamanho, uso do slot e SHA-256 |
 
-Na 8.0.2, o `firmware.bin` tem 1.085.536 bytes, 55,2% do slot de 1920 KiB. Acima de 90%, o build avisa.
+Na 8.0.3, o `firmware.bin` tem 1.085.584 bytes, 55,2% do slot de 1920 KiB. Acima de 90%, o build avisa.
 
 ## Testes
 
@@ -282,6 +282,7 @@ Mantenha as placas em caixa fechada e reavalie antes de uma produção em série
 | 8.0.0 | Formato novo (registros com magic, versão 1 e CRC). Nada da v7 é aproveitado | Mudaram: grave pelo cabo, com erase |
 | 8.0.1 | Igual à 8.0.0 | Iguais: pode ir pela rede (OTA). Protocolo igual: convive com a 8.0.0 |
 | 8.0.2 | Igual à 8.0.0 | Iguais: pode ir pela rede (OTA). Protocolo igual: convive com a 8.0.0 |
+| 8.0.3 | Igual à 8.0.0 | Iguais: pode ir pela rede (OTA). Protocolo igual: convive com a 8.0.0 |
 
 As 3 placas precisam da mesma versão: as mensagens entre elas mudaram durante a 8.0.0 (`ref`, `cmd`,
 `vel` e `sc`), antes de qualquer placa ir para campo. Mudar o protocolo depois disso pede subir o `ITL1`
@@ -292,6 +293,13 @@ Mudou o formato de um registro gravado? Suba a versão dele (`VERSAO_*` em `conf
 padrão daquele grupo. Mudou a tabela de partições? Suba o MAJOR e anote que é pelo cabo.
 
 ## Changelog
+
+### 8.0.3 (2026-12-10)
+
+- Bypass: a chave e o botão da página mandam no mesmo bypass, e vale o último comando. A página desliga o
+  bypass mesmo com a chave ligada, e mexer na chave liga ou desliga de novo. O botão da página mostra o
+  estado do bypass, venha de onde vier. Antes eram dois bypass somados: com a chave ligada, a página não
+  conseguia desligar. Ao ligar, a portaria segue a posição da chave.
 
 ### 8.0.2 (2026-12-10)
 

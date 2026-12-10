@@ -17,7 +17,7 @@ static const char CORPO_PORTEIRO[] = R"HTML(
 <h2>Bypass e entradas</h2>
 <div class="grade topo">
 <div class="card"><h3>Bypass</h3><div id="bypassInfo"></div>
-<div class="dica">Com o bypass ligado (pela chave ou pela página), as duas portas podem abrir ao mesmo tempo. O bypass da página desliga se a portaria reiniciar.</div></div>
+<div class="dica">Com o bypass ligado, as duas portas podem abrir ao mesmo tempo. A chave e a página mandam no mesmo bypass e vale o último comando: a página desliga o bypass mesmo com a chave ligada, e mexer na chave liga ou desliga de novo. Se a portaria reiniciar, o bypass segue a posição da chave.</div></div>
 <div class="card"><h3>Entradas e saídas</h3><div id="entradas"></div></div>
 </div>
 </section>
@@ -62,7 +62,7 @@ function rapido(){return !!(E&&E.portaria&&E.portaria.portas.some(p=>p.resultado
 function desenhar(e){
   const pt=e.portaria,tocando=pt.portas.filter(p=>p.buzzer).map(p=>p.nome),placas=e.pares.filter(x=>x.eu||x.online).length;
   $('#blocos').innerHTML=
-    bloco('Bypass',pt.bypass?'Ligado':'Desligado',pt.chave&&pt.virtual?'pela chave e pela página':pt.chave?'pela chave':pt.virtual?'pela página':'só uma porta por vez',pt.bypass?'aviso':'ok','cadeado')+
+    bloco('Bypass',pt.bypass?'Ligado':'Desligado',pt.bypass?(pt.pelaChave?'pela chave':'pela página'):'só uma porta por vez',pt.bypass?'aviso':'ok','cadeado')+
     bloco('Buzzer',tocando.length?'Tocando':'Desligado',tocando.length?tocando.join(' e '):'nenhuma porta em alarme',tocando.length?'perigo':'ok','sino')+
     bloco('Placas',placas+' de '+e.pares.length,placas===e.pares.length?'todas comunicando':'alguma sem comunicação',placas===e.pares.length?'ok':'perigo','placa')+
     blocoWifi(e);
@@ -74,8 +74,8 @@ function desenhar(e){
       linha('Buzzer',p.buzzer?pill('TOCANDO','perigo'):'desligado')+
       linha('Funcionando',esc(MODOS[p.modo]||p.modo))+permissao;
     mostrarResultado($('#res'+L),p.resultado)});
-  $('#bypassInfo').innerHTML=linha('Chave',pt.chave?pill('ligada','aviso'):'desligada')+linha('Pela página',pt.virtual?pill('ligado','aviso'):'desligado');
-  const b=$('#btnBypass');b.textContent=pt.virtual?'Desligar bypass da página':'Ligar bypass pela página';b.className=pt.virtual?'':'sec';
+  $('#bypassInfo').innerHTML=linha('Chave',pt.chave?pill('ligada','aviso'):'desligada')+linha('Bypass',pt.bypass?pill(pt.pelaChave?'ligado pela chave':'ligado pela página','aviso'):'desligado');
+  const b=$('#btnBypass');b.textContent=pt.bypass?'Desligar bypass pela página':'Ligar bypass pela página';b.className=pt.bypass?'':'sec';
   $('#entradas').innerHTML=listaES(pt.entradas)+listaES(pt.saidas);
   const op=$('#formOp').semComunicacao;op.disabled=!e.conta.admin;  // os outros só veem a regra
   if(!opPreenchido||op.disabled){op.value=pt.cfg.liberarSemComunicacao?'1':'0';opPreenchido=true}
@@ -112,7 +112,7 @@ $('#formMinhaSenha').onsubmit=async ev=>{
 document.querySelectorAll('button[data-porta]').forEach(b=>b.onclick=()=>acao('/api/abrir',{porta:b.dataset.porta}));
 $('#btnBypass').onclick=()=>{
   if(!E)return;
-  const ligar=!E.portaria.virtual;
+  const ligar=!E.portaria.bypass;
   if(ligar&&!confirm('Ligar o bypass? As duas portas vão poder abrir ao mesmo tempo.'))return;
   acao('/api/bypass',{ligar:ligar?1:0})};
 ciclo();

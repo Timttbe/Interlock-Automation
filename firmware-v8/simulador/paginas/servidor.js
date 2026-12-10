@@ -68,8 +68,9 @@ const novaPorta = () => ({
 });
 const portas = {A: novaPorta(), B: novaPorta()};
 // A regra "sem comunicação" é uma só, a da portaria; as portas copiam (porta.cpp, adotarRegra).
-const portaria = {chave: false, chaveEm: Date.now(), contChave: 0, virtual: false, liberarSemComunicacao: false};
-const bypass = () => portaria.chave || portaria.virtual;
+// Como a portaria: chave e página mandam no mesmo bypass, vale o último comando.
+const portaria = {chave: false, chaveEm: Date.now(), contChave: 0, bypass: false, pelaChave: true, liberarSemComunicacao: false};
+const bypass = () => portaria.bypass;
 
 // As contas da portaria, que as portas copiam (aqui, as 3 placas usam a mesma lista).
 const contas = {admin: {senha: 'teste123', admin: true}, joao: {senha: '123456', admin: false}};
@@ -153,7 +154,8 @@ function acaoSimulada(acao, L) {
     portaria.chave = !portaria.chave;
     portaria.chaveEm = Date.now();
     portaria.contChave++;
-    reg('Chave do bypass ' + (portaria.chave ? 'LIGADA' : 'desligada'));
+    Object.assign(portaria, {bypass: portaria.chave, pelaChave: true});
+    reg('Bypass ' + (portaria.chave ? 'LIGADO' : 'desligado') + ' pela chave');
   } else if (!p) {
     return;
   } else if (acao === 'placa') {
@@ -240,7 +242,7 @@ function jsonPortaria(conta) {
             resultado: r ? {aguardando: r.aguardando, liberou: r.liberou, motivo: r.motivo, origem: r.origem, ha: haS(r.t)} : null};
   });
   e.portaria = {
-    bypass: bypass(), chave: portaria.chave, virtual: portaria.virtual, portas: lista,
+    bypass: bypass(), chave: portaria.chave, pelaChave: portaria.pelaChave, portas: lista,
     entradas: [
       entrada('Botão da porta A', 32, false, 'apertado', 'solto', inicio, 0),
       entrada('Botão da porta B', 33, false, 'apertado', 'solto', inicio, 0),
@@ -430,9 +432,11 @@ function servir(qual, pagina, json) {
     } else if (url === '/api/bypass' && placa !== nova) {
       const a = await corpo(req);
       const ligar = a.get('ligar') === '1';
-      if (ligar !== portaria.virtual) reg(`Bypass pela página ${ligar ? 'LIGADO' : 'desligado'} (${conta.nome})`);
-      portaria.virtual = ligar;
-      enviar(200, {ok: true, msg: ligar ? 'Bypass da página ligado' : 'Bypass da página desligado'});
+      if (ligar !== portaria.bypass) {
+        reg(`Bypass ${ligar ? 'LIGADO' : 'desligado'} pela página (${conta.nome})`);
+        Object.assign(portaria, {bypass: ligar, pelaChave: false});
+      }
+      enviar(200, {ok: true, msg: ligar ? 'Bypass ligado' : 'Bypass desligado'});
     } else if (url === '/api/operacao' && placa !== nova) {
       const a = await corpo(req);
       // Como o firmware: uma linha por campo que mudou, com o valor de antes e o novo.

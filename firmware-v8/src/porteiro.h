@@ -54,8 +54,9 @@ Motivo avaliarAbertura(Papel porta, unsigned long agora);
 // Botões e página da portaria: confere o intertravamento e manda a porta abrir.
 Motivo abrirPelaPortaria(Papel porta, Origem origem, unsigned long agora);
 
+// A chave (quando muda de posição) e a página mandam no mesmo bypass: vale o último comando.
 bool bypassAtivo();
-bool bypassDaPagina();
+bool bypassPelaChave();  // o último a mexer no bypass foi a chave (senão, a página)
 void definirBypassDaPagina(bool ligado, const char* quem);
 
 const Entrada& botaoPortaA();

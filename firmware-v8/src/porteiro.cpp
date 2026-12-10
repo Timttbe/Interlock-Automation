@@ -27,7 +27,10 @@ Entrada botaoB(PINO_BOTAO_B, LOW, DEBOUNCE_MS);
 Entrada chave(PINO_CHAVE_BYPASS, LOW, DEBOUNCE_CHAVE_MS);
 Saida buzzerA(PINO_BUZZER_A, BUZZER_ATIVO_EM);
 Saida buzzerB(PINO_BUZZER_B, BUZZER_ATIVO_EM);
-bool bypassPagina = false;  // não fica salvo: some se a portaria reiniciar
+// Um bypass só: mexer na chave e o botão da página ligam e desligam o mesmo bypass, e vale o último
+// comando. Não fica salvo: ao ligar, a portaria segue a posição da chave.
+bool bypassLigado = false;
+bool ultimoPelaChave = true;  // quem mexeu por último, para a página
 
 PortaNaPortaria portas[2];
 
@@ -176,14 +179,15 @@ VisaoPorta visaoDaPorta(Papel porta, unsigned long agora) {
   return v;
 }
 
-bool bypassAtivo() { return chave.ativa() || bypassPagina; }
-bool bypassDaPagina() { return bypassPagina; }
+bool bypassAtivo() { return bypassLigado; }
+bool bypassPelaChave() { return ultimoPelaChave; }
 
 void definirBypassDaPagina(bool ligado, const char* quem) {
-  if (ligado == bypassPagina) return;
-  bypassPagina = ligado;
+  if (ligado == bypassLigado) return;
+  bypassLigado = ligado;
+  ultimoPelaChave = false;
   agenda.mudou();
-  registrar("Bypass pela página %s (%s)", ligado ? "LIGADO" : "desligado", quem);
+  registrar("Bypass %s pela página (%s)", ligado ? "LIGADO" : "desligado", quem);
 }
 
 Motivo avaliarAbertura(Papel porta, unsigned long agora) { return avaliar(porta, true, agora); }
@@ -214,7 +218,8 @@ void iniciar() {
   botaoA.iniciar();
   botaoB.iniciar();
   chave.iniciar();
-  if (chave.ativa()) registrar("Chave do bypass LIGADA");
+  bypassLigado = chave.ativa();
+  if (bypassLigado) registrar("Chave do bypass LIGADA: bypass ligado");
   portas[0].papel = Papel::PORTA_A;
   portas[1].papel = Papel::PORTA_B;
 }
@@ -223,8 +228,10 @@ void atualizar(unsigned long agora) {
   if (botaoA.atualizar(agora) && botaoA.ativa()) abrirPelaPortaria(Papel::PORTA_A, Origem::BOTAO_PORTARIA, agora);
   if (botaoB.atualizar(agora) && botaoB.ativa()) abrirPelaPortaria(Papel::PORTA_B, Origem::BOTAO_PORTARIA, agora);
   if (chave.atualizar(agora)) {
+    bypassLigado = chave.ativa();
+    ultimoPelaChave = true;
     agenda.mudou();
-    registrar("Chave do bypass %s", chave.ativa() ? "LIGADA" : "desligada");
+    registrar("Bypass %s pela chave", bypassLigado ? "LIGADO" : "desligado");
   }
 
   for (uint8_t i = 0; i < 2; i++) {

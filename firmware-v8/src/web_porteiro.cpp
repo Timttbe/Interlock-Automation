@@ -79,7 +79,7 @@ void tratarBypass() {
   if (!exigirLogin(&usuario)) return;
   bool ligar = servidor.arg("ligar") == "1";
   definirBypassDaPagina(ligar, usuario.c_str());
-  responderOk(ligar ? "Bypass da página ligado" : "Bypass da página desligado");
+  responderOk(ligar ? "Bypass ligado" : "Bypass desligado");
 }
 
 // A regra vale para as três placas: só o admin muda.
@@ -146,7 +146,7 @@ void json(JsonEscritor& j, unsigned long agora) {
   j.abrirObjeto("portaria");
   j.logico("bypass", bypassAtivo());
   j.logico("chave", chaveBypass().ativa());
-  j.logico("virtual", bypassDaPagina());
+  j.logico("pelaChave", bypassPelaChave());
 
   j.abrirLista("portas");
   portaJson(j, Papel::PORTA_A, agora);
