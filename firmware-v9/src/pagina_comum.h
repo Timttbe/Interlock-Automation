@@ -498,6 +498,7 @@ function desenharComum(e){
   const w=e.wifi,c=e.cfgRede;
   $('#redeAtual').innerHTML=
     linha('Wi-Fi',w.conectado?esc(w.ssid)+' · '+w.rssi+' dBm · canal '+w.canal:'desconectado')+
+    linha('ESP-NOW',w.espNow?'ativo · canal '+w.canal:'inativo')+
     linha('IP',w.conectado?esc(w.ip)+(c.dhcp?' (automático)':' (fixo)'):'-')+
     linha('Máscara',w.conectado?esc(w.mascara):'-')+
     linha('Gateway',w.conectado?esc(w.gateway):'-')+
@@ -672,6 +673,7 @@ $('#btnProcurar').onclick=async()=>{
       const r=await fetch(url,{cache:'no-store'});
       if(r.status===401){mostrarLogin();return}
       const j=await r.json();url='/api/redes';
+      if(j.erro){aviso(j.erro,true);return}
       if(j.redes){
         l.innerHTML=j.redes.length?j.redes.map(x=>'<button type="button" data-ssid="'+esc(x.ssid)+'">'+esc(x.ssid)+' <small>'+x.rssi+' dBm'+(x.aberta?' · sem senha':'')+'</small></button>').join(''):'<div class="dica">Nenhuma rede encontrada.</div>';
         return}

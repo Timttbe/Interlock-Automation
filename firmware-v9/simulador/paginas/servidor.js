@@ -219,7 +219,8 @@ function comum(placa, conta) {
     diario: {pronto: true, falhou: false, capacidade: 1024, proximo: proximoSeq, boot: BOOT, perdidos: 0},
     wifi: {conectado, ssid: conectado ? placa.cfgRede.ssid : '', ip: conectado ? placa.ip : '',
            mascara: conectado ? '255.255.255.0' : '', gateway: conectado ? '192.168.0.1' : '',
-           dns: conectado ? '192.168.0.1' : '', rssi: conectado ? placa.rssi : 0, canal: conectado ? 6 : 0,
+           dns: conectado ? '192.168.0.1' : '', rssi: conectado ? placa.rssi : 0, canal: definida ? 6 : 1,
+           espNow: definida && !!placa.chave,
            mac: placa.mac, host: placa.host},
     ap: {ligado: !conectado, nome: placa.ap, ip: '192.168.4.1', clientes: conectado ? 0 : 1, senhaDeFabrica: placa.apFabrica},
     cfgRede: placa.cfgRede,
@@ -539,6 +540,8 @@ function servir(qual, pagina, json) {
       reg(`Reiniciando: pedido pela página (${conta.nome})`);
       reinicia('A placa vai reiniciar.');
     } else if (url === '/api/redes') {
+      // Como o firmware: sem o roteador, a placa já procura por ele canal a canal.
+      if (placa.papel && placa.chave && !placa.cfgRede.ssid) return enviar(409, {ok: false, erro: 'Sem o roteador, a placa já procura por ele sozinha: digite o nome da rede.'});
       enviar(200, {redes: [{ssid: 'Condominio', rssi: -55, aberta: false}, {ssid: 'Visitantes', rssi: -71, aberta: true}]});
     } else if (url === '/api/rede') {
       const a = await corpo(req);

@@ -29,8 +29,9 @@ Aceite avaliarMensagem(SessaoPar& par, uint32_t meuDesafio, uint32_t sessao, uin
   }
 
   if (sessao == par.sessao) {
+    bool maisNovo = seq > par.ultimoSeq;
     if (!aceitarSeq(par, seq)) return Aceite::REPETIDA;
-    par.desafioVisto = desafioDela;
+    if (maisNovo) par.desafioVisto = desafioDela;
     return Aceite::ACEITA;
   }
 

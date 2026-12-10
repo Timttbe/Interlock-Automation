@@ -5,7 +5,7 @@
 //   porta.cpp / porteiro.cpp       lógica de cada papel (entradas, relés, pedidos de abertura)
 //   logica.cpp                     escolhe a lógica pelo papel salvo
 //   intertravamento.cpp            regras: quem pode abrir e quando
-//   protocolo.cpp + sessao.cpp     mensagens UDP assinadas com a chave do grupo
+//   protocolo.cpp + sessao.cpp     mensagens UDP e ESP-NOW assinadas com a chave do grupo
 //   rede_wifi.cpp                  Wi-Fi do roteador, IP fixo e rede própria de socorro
 //   web*.cpp + pagina_*.h          página de cada placa; atualizacao.cpp: firmware pela rede
 //   contas.cpp + acesso.cpp        contas da página (copiadas da portaria) e login

@@ -8,7 +8,8 @@
 // essa porta como "em liberação" e segura a outra até a porta mostrar que já resolveu aquele "abrir",
 // ou que não o aceita mais (tratarEstadoPorta).
 //
-// O buzzer de cada porta toca enquanto ela avisa que está aberta há mais que o tempo de alarme.
+// O buzzer de cada porta toca enquanto ela avisa que está aberta há mais que o tempo de alarme, e segue
+// tocando se ela sumir no meio do alarme, até voltar a comunicar.
 
 #include "porteiro.h"
 #include "config.h"
@@ -274,7 +275,14 @@ void atualizar(unsigned long agora) {
       p.emLiberacao = false;
     }
 
-    p.buzzer = visaoDaPorta(p.papel, agora).comunicando && p.alarme;
+    // Porta que some tocando (placa sem energia, rádio cortado) segue tocando até ela voltar: o
+    // silêncio não quer dizer que fechou. Só não começa a tocar sem notícia.
+    bool comunicando = visaoDaPorta(p.papel, agora).comunicando;
+    bool sumiuTocando = p.buzzer && p.alarme && !comunicando;
+    if (sumiuTocando && !p.sumiuTocando)
+      registrar("%s sem comunicação durante o alarme: o buzzer segue até ela voltar", nomeExibicao(p.papel));
+    p.sumiuTocando = sumiuTocando;
+    p.buzzer = p.alarme && (comunicando || sumiuTocando);
     bool tocar = p.buzzer && (!BUZZER_INTERMITENTE || (agora / 500) % 2 == 0);
     buzzer(i).ligar(tocar);
   }

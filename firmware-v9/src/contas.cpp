@@ -7,6 +7,7 @@
 #include "json.h"
 #include "papel.h"
 #include "protocolo.h"
+#include "rede_wifi.h"
 #include "registro.h"
 #include "registro_nvs.h"
 
@@ -355,7 +356,8 @@ String contasParaMensagem() {
 void versaoContasDaPortaria(uint32_t versaoAnunciada, unsigned long agora) {
   versaoDaPortariaConhecida = true;
   versaoDaPortaria = versaoAnunciada;
-  if (versaoAnunciada == versao || (pediu && agora - ultimoPedido < INTERVALO_PEDIDO_MS)) return;
+  if (!wifiConectado() || !versaoAnunciada || versaoAnunciada == versao ||
+      (pediu && agora - ultimoPedido < INTERVALO_PEDIDO_MS)) return;
   pediu = true;
   ultimoPedido = agora;
   enviarPara(Papel::PORTEIRO, MSG_PEDIR_CONTAS, String());
@@ -365,6 +367,7 @@ bool contasDaMensagem(const char* dados) {
   char texto[12];
   if (!campoTexto(dados, "v", texto, sizeof(texto))) return false;
   uint32_t versaoLista = strtoul(texto, nullptr, 16);
+  if (versaoDaPortariaConhecida && versaoLista != versaoDaPortaria) return false;
   if (versaoLista == 0) return false;  // lista bloqueada da portaria (registro estragado): fica a cópia de antes
   long quantas = campoNumero(dados, "n", 0);
   const char* p = strstr(dados, ";c=");

@@ -168,7 +168,7 @@ registro estragado, texto comprido, falha da flash, gravação que falha no meio
 Precisa de gcc e g++ no PATH (MSYS2/MinGW). O ambiente liga tudo estático (`scripts/testes_pc.py`) para
 não depender das DLLs do compilador.
 
-O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 27 cenários, e serve as
+O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 31 cenários, e serve as
 páginas para ver sem placa nenhuma.
 
 Antes de gravar nas placas: compile os dois ambientes, rode os testes, rode o simulador com os dois perfis
@@ -234,7 +234,21 @@ um "abrir" para uma porta nunca é aceito pela outra. A senha de fábrica é a m
 neste README, mas não serve para nada além do primeiro acesso, que obriga a trocar. Com o admin da portaria
 na senha de fábrica, a lista de contas não vai para as portas.
 
-**Limites conhecidos.** Ficam como estão até haver decisão:
+**ESP-NOW (9.0.0).** O estado, os pedidos, os comandos e as respostas vão por UDP e também por ESP-NOW
+(broadcast direto entre as placas, sem roteador), com os mesmos bytes assinados; a cópia que chega pelo segundo
+caminho é descartada pela anti-repetição. Com o roteador fora do ar, as placas continuam se falando e a
+portaria continua mandando. A lista de contas, a página e o OTA seguem só pela rede do roteador.
+- Use um único ponto de acesso de 2,4 GHz por intertravamento (o ESP-NOW anda no canal dele).
+- Sem o roteador, cada placa fica no último canal em que se conectou (gravado na NVS; canal 1 antes da primeira
+  conexão) e procura o roteador um canal por vez, cada 0,55 s, por 120 ms. Nesses 120 ms ela não ouve as
+  outras; os comandos são repetidos e passam.
+- Se o roteador voltar em outro canal, cada placa muda quando o encontra. Na troca, podem faltar estados por
+  alguns segundos, e vale a regra "sem comunicação".
+- Sem o roteador, "Procurar redes" na página fica desligado (digite o nome da rede): as duas procuras se
+  atrapalhariam. Durante o corte, a página da portaria abre pela rede própria dela, no mesmo canal.
+- Uma placa da 8.0.x junto com placas da 9.0.0 conversa só por UDP (ela não tem ESP-NOW).
+
+**Limites conhecidos.**
 
 - A página e o OTA usam HTTP sem criptografia. Quem estiver na rede do prédio e conseguir escutar o tráfego
   vê senha e cookie. Por isso, as placas devem ficar numa rede só delas.
@@ -301,6 +315,19 @@ padrão daquele grupo. Mudou a tabela de partições? Suba o MAJOR e anote que �
 ## Changelog
 
 ### 9.0.0 (em desenvolvimento, desde 2026-12-10)
+
+Roteador fora do ar:
+- ESP-NOW como segundo caminho entre as placas (ver "ESP-NOW" em Decisões). Com o roteador caído, o
+  intertravamento, os botões da portaria e o buzzer continuam; antes cada placa ficava isolada e valia a regra
+  "sem comunicação". Sem o roteador, cada placa fica no último canal e procura o roteador um canal por vez
+  (antes, uma procura em todos os canais a cada tentativa, que deixava o rádio fora por uns 2 s).
+- A mensagem de cada tipo (estado, pedido, comando, contas) mais velha que a última aceita é ignorada, e só o
+  estado abre uma sessão nova: com dois caminhos, a ordem de chegada pode trocar.
+- O IP de cada placa vem só do UDP e é esquecido depois de `SEM_COMUNICACAO_MS` sem UDP (os envios diretos
+  passam a broadcast).
+- A página mostra o canal e se o ESP-NOW está ativo.
+- Buzzer da portaria: uma porta que some no meio do alarme (placa sem energia, rádio cortado) segue tocando
+  até voltar a comunicar. Antes o buzzer calava, como se a porta tivesse fechado. Reiniciar a portaria cala.
 
 Achados de uma revisão da 8.0.3 (Codex, Kiro, simulador), conferidos no código:
 - Bypass desligado volta a valer na hora, também para as portas liberadas com ele: com as duas liberadas e

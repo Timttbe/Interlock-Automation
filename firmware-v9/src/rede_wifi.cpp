@@ -1,7 +1,9 @@
 #include "rede_wifi.h"
 #include <ESPmDNS.h>
+#include <Preferences.h>
 #include <WiFi.h>
 #include <esp_mac.h>
+#include <esp_wifi.h>
 #include "config.h"
 #include "configuracao.h"
 #include "papel.h"
@@ -21,13 +23,22 @@ bool apLigado = false;
 uint8_t clientesAP = 0;
 bool erroAPAvisado = false;
 unsigned long ultimoErroAP = 0;
-uint8_t canal = 1;  // canal do roteador na última conexão: a rede própria usa o mesmo
+constexpr uint8_t CANAL_INICIAL = 1;
+constexpr unsigned long INTERVALO_BUSCA_MS = 550;
+constexpr unsigned long PRAZO_ASSOCIACAO_MS = 3000;
+uint8_t canal = CANAL_INICIAL;
+uint8_t proximoCanal = 0;
+bool buscaFatiada = false;
+bool buscando = false;
+bool associando = false;
+unsigned long inicioAssociacao = 0;
+unsigned long ultimoAjusteCanal = 0;
 IPAddress ipAP(192, 168, 4, 1);
 bool horaPedida = false;
 
 bool temWifi() { return cfgRede.ssid[0] != 0; }
 
-void conectar() {
+void conectar(uint8_t canalAp = 0, const uint8_t* bssid = nullptr) {
   if (!temWifi()) return;
   if (cfgRede.dhcp) {
     WiFi.config(IPAddress(static_cast<uint32_t>(0)), IPAddress(static_cast<uint32_t>(0)),
@@ -36,7 +47,7 @@ void conectar() {
     uint32_t dns = cfgRede.dns ? cfgRede.dns : cfgRede.gateway;
     WiFi.config(IPAddress(cfgRede.ip), IPAddress(cfgRede.gateway), IPAddress(cfgRede.mascara), IPAddress(dns));
   }
-  WiFi.begin(cfgRede.ssid, cfgRede.senha);
+  WiFi.begin(cfgRede.ssid, cfgRede.senha, canalAp, bssid);
 }
 
 void ligarRedePropria(bool conectado) {
@@ -73,6 +84,75 @@ void desligarRedePropria() {
   registrar("Rede própria desligada");
 }
 
+void fixarCanal(unsigned long agora) {
+  uint8_t atual = 0;
+  wifi_second_chan_t secundario;
+  if (esp_wifi_get_channel(&atual, &secundario) == ESP_OK && atual == canal) return;
+  if (agora - ultimoAjusteCanal < 500) return;
+  ultimoAjusteCanal = agora;
+  // Não se pode forçar o canal com clientes associados à rede própria.
+  if (apLigado) desligarRedePropria();
+  esp_err_t erro = esp_wifi_set_channel(canal, WIFI_SECOND_CHAN_NONE);
+  if (erro != ESP_OK) registrar("Wi-Fi: falha ao fixar canal %u (%s)", canal, esp_err_to_name(erro));
+}
+
+void guardarCanal(uint8_t novo) {
+  if (novo == canal) return;
+  canal = novo;
+  Preferences p;
+  if (!p.begin("itl8", false) || p.putUChar("canal", canal) != 1) {
+    registrar("Wi-Fi: falha ao gravar canal %u na NVS", canal);
+  }
+}
+
+void buscarRoteador(unsigned long agora) {
+  wifi_ap_record_t ap = {};
+  if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
+    // A associação determina o canal, mesmo se o DHCP ainda não deu um IP.
+    associando = false;
+    guardarCanal(ap.primary);
+    return;
+  }
+  if (associando) {
+    if (agora - inicioAssociacao < PRAZO_ASSOCIACAO_MS) return;
+    esp_wifi_disconnect();
+    associando = false;
+    ultimaTentativa = agora;
+    return;
+  }
+  if (buscando) {
+    int16_t total = WiFi.scanComplete();
+    if (total == WIFI_SCAN_RUNNING) return;
+    buscando = false;
+    int melhor = -1;
+    for (int i = 0; i < total; i++) {
+      if (WiFi.SSID(i) != cfgRede.ssid) continue;
+      if (melhor < 0 || WiFi.RSSI(i) > WiFi.RSSI(melhor)) melhor = i;
+    }
+    if (melhor >= 0 && WiFi.BSSID(melhor)) {
+      const uint8_t encontrado = WiFi.channel(melhor);
+      uint8_t mac[6];
+      memcpy(mac, WiFi.BSSID(melhor), sizeof(mac));
+      WiFi.scanDelete();
+      associando = true;
+      inicioAssociacao = agora;
+      conectar(encontrado, mac);
+      return;
+    }
+    WiFi.scanDelete();
+  }
+
+  if (WiFi.scanComplete() == WIFI_SCAN_RUNNING) return;
+  fixarCanal(agora);
+  const unsigned long intervalo = INTERVALO_BUSCA_MS + 30 * indice(meuPapel());
+  if (!temWifi() || agora - ultimaTentativa < intervalo) return;
+  ultimaTentativa = agora;
+  wifi_country_t pais = {};
+  if (esp_wifi_get_country(&pais) != ESP_OK || pais.nchan == 0) return;
+  if (proximoCanal < pais.schan || proximoCanal >= pais.schan + pais.nchan) proximoCanal = pais.schan;
+  buscando = WiFi.scanNetworks(true, true, false, 120, proximoCanal++, cfgRede.ssid) == WIFI_SCAN_RUNNING;
+}
+
 }  // namespace
 
 void iniciarWifi() {
@@ -97,9 +177,21 @@ void iniciarWifi() {
   WiFi.setSleep(false);  // sem economia de energia: menos atraso e nenhuma mensagem perdida
 
   semWifiDesde = ultimaTentativa = millis();
+  buscaFatiada = papelDefinido() && chaveGrupoDefinida();
+  if (buscaFatiada) {
+    Preferences p;
+    if (p.begin("itl8", true)) {
+      uint8_t salvo = p.getUChar("canal", CANAL_INICIAL);
+      if (salvo >= 1 && salvo <= 14) canal = salvo;
+    }
+    proximoCanal = canal;
+    ultimoAjusteCanal = semWifiDesde - 500;
+    fixarCanal(semWifiDesde);
+    registrar("Canal inicial do ESP-NOW: %u", canal);
+  }
   if (temWifi()) {
     registrar("Conectando no Wi-Fi \"%s\" (%s)...", cfgRede.ssid, cfgRede.dhcp ? "IP automático" : "IP fixo");
-    conectar();
+    if (!buscaFatiada) conectar();
   } else {
     registrar("Wi-Fi não configurado");
   }
@@ -112,7 +204,7 @@ void atualizarWifi(unsigned long agora) {
   if (conectado && !conectadoAntes) {
     conectadoDesde = agora;
     recemConectado = true;
-    canal = WiFi.channel();
+    if (!buscaFatiada) canal = WiFi.channel();
     registrar("Wi-Fi conectado em \"%s\": IP %s, sinal %d dBm, canal %u", cfgRede.ssid,
               WiFi.localIP().toString().c_str(), WiFi.RSSI(), canal);
     if (!horaPedida) {
@@ -129,17 +221,18 @@ void atualizarWifi(unsigned long agora) {
   // Apaga de vez: comparar o tempo a cada consulta voltaria a dar "recém" quando o millis() desse a volta.
   if (recemConectado && (!conectado || agora - conectadoDesde >= INICIANDO_MS)) recemConectado = false;
 
-  // Sem conexão: tenta de novo, para sempre. Cada tentativa procura o roteador em todos os canais,
-  // e nesses ~2 s a rede própria fica instável: com alguém usando ela, tenta com menos frequência.
+  // Placas com ESP-NOW sondam em fatias. No primeiro acesso vale a procura normal do Arduino.
   unsigned long intervalo = clientesAP > 0 ? INTERVALO_RECONEXAO_COM_AP_MS : INTERVALO_RECONEXAO_MS;
-  if (!conectado && temWifi() && agora - ultimaTentativa >= intervalo) {
+  if (buscaFatiada) {
+    buscarRoteador(agora);
+  } else if (!conectado && temWifi() && agora - ultimaTentativa >= intervalo) {
     ultimaTentativa = agora;
     WiFi.disconnect();
     conectar();
   }
 
   // A rede própria não precisa ser conferida a cada volta do loop.
-  if (agora - ultimaConferencia < 500) return;
+  if (buscando || associando || agora - ultimaConferencia < 500) return;
   ultimaConferencia = agora;
 
   clientesAP = apLigado ? WiFi.softAPgetStationNum() : 0;
@@ -152,6 +245,16 @@ void atualizarWifi(unsigned long agora) {
     desligarRedePropria();
     clientesAP = 0;
   }
+}
+
+bool wifiBuscaFatiada() { return buscaFatiada; }
+bool wifiAssociando() { return associando; }
+uint8_t wifiCanal() { return canal; }
+bool wifiCanalDisponivel() {
+  if (associando || (buscando && WiFi.scanComplete() == WIFI_SCAN_RUNNING)) return false;
+  uint8_t atual;
+  wifi_second_chan_t secundario;
+  return esp_wifi_get_channel(&atual, &secundario) == ESP_OK && atual == canal;
 }
 
 bool wifiConectado() { return WiFi.status() == WL_CONNECTED; }

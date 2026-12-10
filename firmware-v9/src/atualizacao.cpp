@@ -5,6 +5,7 @@
 #include "logica.h"
 #include "papel.h"
 #include "protocolo.h"
+#include "rede_wifi.h"
 #include "registro.h"
 #include "sistema.h"
 #include "web.h"
@@ -60,6 +61,10 @@ void receber() {
       marcaCasada = 0;
       marcaEncontrada = false;
       if (!adminNoPedido()) return;  // admin logado na página, ou usuário e senha de admin (curl)
+      if (wifiAssociando()) {
+        erro = "Wi-Fi mudando de canal; tente de novo";
+        return;
+      }
       if (condicaoCritica()) {
         erro = "uma porta está liberada, aberta ou em alarme; espere ela fechar e travar";
         return;
@@ -108,7 +113,7 @@ void concluir() {
   if (Update.isRunning()) Update.abort();  // descarta o que foi gravado pela metade
   registrar("Firmware não gravado: %s", erro.c_str());
   responderErro("Firmware não gravado: " + erro + ". A placa continua com o firmware atual.",
-                erro.startsWith("uma porta") ? 409 : 400);
+                (erro.startsWith("uma porta") || erro.startsWith("Wi-Fi mudando")) ? 409 : 400);
 }
 
 }  // namespace

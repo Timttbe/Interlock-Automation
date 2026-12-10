@@ -366,7 +366,8 @@ void tratarMensagem(Papel origem, char tipo, const char* dados, unsigned long ag
       infoPortaria.bypass = campoLogico(dados, "byp");
       adotarRegra(dados);
       char versao[12];
-      if (campoTexto(dados, "ctv", versao, sizeof(versao))) versaoContasDaPortaria(strtoul(versao, nullptr, 16), agora);
+      uint32_t ctv = campoTexto(dados, "ctv", versao, sizeof(versao)) ? strtoul(versao, nullptr, 16) : 0;
+      versaoContasDaPortaria(ctv, agora);
     }
   } else if (origem == Papel::PORTEIRO && tipo == MSG_RESPOSTA) {
     tratarResposta(dados, agora);

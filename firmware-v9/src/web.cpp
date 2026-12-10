@@ -12,6 +12,7 @@
 #include "paginas_gz.h"  // gerado por scripts/paginas.py
 #include "papel.h"
 #include "protocolo.h"
+#include "radio_now.h"
 #include "rede_wifi.h"
 #include "registro.h"
 #include "sistema.h"
@@ -128,7 +129,8 @@ void tratarEstado() {
   j.texto("gateway", conectado ? WiFi.gatewayIP().toString() : String());
   j.texto("dns", conectado ? WiFi.dnsIP().toString() : String());
   j.numero("rssi", conectado ? WiFi.RSSI() : 0);
-  j.numero("canal", conectado ? WiFi.channel() : 0);
+  j.numero("canal", wifiCanal());
+  j.logico("espNow", espNowAtivo());
   j.texto("mac", WiFi.macAddress());
   j.texto("host", nomeHost());
   j.fecharObjeto();
@@ -170,7 +172,7 @@ void tratarEstado() {
       j.logico("eu", false);
       j.logico("online", parOnline(p));
       j.logico("conhecido", par.conhecida);
-      j.texto("ip", par.conhecida ? par.ip.toString() : String());
+      j.texto("ip", conectado && static_cast<uint32_t>(par.ip) ? par.ip.toString() : String());
       j.numero("rssi", par.rssi);
       j.texto("fw", par.fw);
       j.numeroU("up", par.ligadaS);
@@ -258,6 +260,9 @@ void tratarSalvarRede() {
 // A procura roda em segundo plano; a página pergunta de novo até a lista ficar pronta.
 void tratarRedes() {
   if (!exigirAdmin()) return;
+  // Sem o roteador, a placa procura por ele um canal por vez (rede_wifi.cpp) e as duas procuras se atrapalhariam.
+  if (wifiBuscaFatiada() && !wifiConectado())
+    return responderErro("Sem o roteador, a placa já procura por ele sozinha: digite o nome da rede.", 409);
   int16_t n = WiFi.scanComplete();
   if (servidor.hasArg("novo") || n == WIFI_SCAN_FAILED) {
     WiFi.scanDelete();

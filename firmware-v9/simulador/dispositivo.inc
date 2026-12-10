@@ -56,6 +56,14 @@ namespace portaria {
 void json(JsonEscritor&, unsigned long) {}
 void registrarRotas(WebServer&) {}
 }  // namespace portaria
+// radio_now.h: o mesmo protocolo recebe de uma segunda fila.
+void atualizarEspNow(unsigned long) {}
+void enviarEspNow(const char* dados, size_t n) {
+  sim::host()->nowEnviar(sim::dispositivo(), dados, n);
+}
+int receberEspNow(char* dados) {
+  return sim::host()->nowReceber(sim::dispositivo(), dados, TAM_ESP_NOW);
+}
 // rede_wifi.h: o Wi-Fi é controlado pelo simulador
 void iniciarWifi() {}
 bool wifiConectado() { return sim::host()->wifiConectado(sim::dispositivo()); }

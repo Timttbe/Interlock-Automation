@@ -43,7 +43,7 @@ simulador a reinicia (cenários 13, 14 e 20).
 | 8 | Portaria desligada: as portas se respeitam sozinhas |
 | 9 | Portaria acabou de cair: nega até ela ser dada como fora |
 | 10 | Sem portaria, facial nas duas no mesmo instante: uma trava de novo em milissegundos |
-| 11, 12 | Wi-Fi caiu em todas, regras "liberar" e "bloquear" (mudada só na portaria: as portas copiam) |
+| 11, 12 | Rádio sem comunicação em todas (sem Wi-Fi e sem ESP-NOW), regras "liberar" e "bloquear" (mudada só na portaria: as portas copiam) |
 | 13 | Portaria reinicia no meio do uso: logo depois de ligar ela só decide se já ouviu a outra porta, e a porta nunca decide sozinha com ela no ar |
 | 14 | Ataque: mensagem "abrir" gravada e reenviada, alterada, e depois de a porta reiniciar |
 | 15 | Porta forçada e sensor com fio rompido |
@@ -55,6 +55,17 @@ simulador a reinicia (cenários 13, 14 e 20).
 | 21 | Ataque: o "abrir" gravado da porta A e entregue na porta B é descartado (o destino vai na parte assinada) |
 | 22 | "Abrir" da portaria preso na rede: a portaria segura a B até a A mostrar que não o aceita mais, e quando ele chega atrasado a A recusa |
 | 23 | Regra "liberar" com só os estados da A se perdendo: o pedido da A chega, e a portaria segura a B enquanto a A ainda pode aceitar |
+| 24 | Bypass desliga com as duas portas liberadas: a B (fechada) cede na hora; com a A aberta, a B trava e a A termina a passagem |
+| 25 | "Abrir" da portaria preso na rede enquanto a A abre por pedido próprio: chega depois de a portaria soltar a B, e a A recusa |
+| 26 | Resposta da portaria perdida: a A desiste, e a portaria registra que ela não abriu o pedido liberado |
+| 27 | Uma placa perde o roteador e depois o roteador sai do ar: estados e comandos seguem pelo ESP-NOW |
+| 28 | Roteador cai durante uma passagem: a outra porta segue travada e o buzzer chega na portaria |
+| 29 | Roteador volta em outro canal: as placas mudam uma de cada vez e as contas voltam a sincronizar |
+| 30 | Um estado novo chega antes do comando; a cópia do comando pelo outro caminho é descartada |
+
+O ESP-NOW fica ligado em todos os cenários, como no firmware, com fila, atraso e perda próprios (só os
+cenários 11 e 12 desligam os dois caminhos). Um quadro de ESP-NOW acima de 250 bytes conta como falha. A troca
+de canal é comandada pelo cenário: o simulador não roda o driver do Wi-Fi nem a procura pelo roteador.
 
 A assinatura das mensagens no simulador é um hash simples (`stubs/mbedtls/md.h`), não o HMAC-SHA256
 da placa: o que se testa é que mensagem alterada ou repetida é recusada.

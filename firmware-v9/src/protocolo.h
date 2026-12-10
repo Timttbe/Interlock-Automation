@@ -1,5 +1,5 @@
 #pragma once
-// Mensagens entre as placas, por UDP na rede do roteador. Ver o formato em protocolo.cpp.
+// Mensagens entre as placas, por UDP e ESP-NOW. Ver o formato em protocolo.cpp.
 
 #include <Arduino.h>
 #include <IPAddress.h>
@@ -18,7 +18,7 @@ constexpr char MSG_CONTAS = 'C';        // portaria -> porta: a lista de contas
 // O que se sabe de outra placa (para a lista de placas da página).
 struct InfoPar {
   bool conhecida = false;  // já se comunicou desde que esta placa ligou
-  IPAddress ip;
+  IPAddress ip;            // IP visto por UDP recentemente; zero sem notícia por UDP
   unsigned long ultimoContato = 0;
   int rssi = 0;
   char fw[16] = "";

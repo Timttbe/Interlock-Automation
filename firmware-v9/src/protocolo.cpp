@@ -1,4 +1,4 @@
-// Mensagens entre as placas, por UDP (porta PORTA_UDP) na rede do roteador.
+// Mensagens entre as placas, por UDP (porta PORTA_UDP) e ESP-NOW.
 //
 // Formato (texto, para dar para ler num analisador de rede):
 //   ITL1|grupo|origem|sessão|seq|eco P,eco A,eco B|tipo|dados|assinatura
@@ -22,6 +22,7 @@
 // O estado vai por broadcast (255.255.255.255) a cada segundo, que também serve para as placas
 // se acharem na rede. Pedidos, comandos e respostas vão direto para o IP da placa e são
 // repetidos até a resposta chegar (ver porta.cpp e porteiro.cpp).
+// Estado, abertura e resposta também vão por ESP-NOW com os mesmos bytes assinados.
 
 #include "protocolo.h"
 #include <WiFi.h>
@@ -29,6 +30,7 @@
 #include <mbedtls/md.h>
 #include "config.h"
 #include "configuracao.h"
+#include "radio_now.h"
 #include "rede_wifi.h"
 #include "registro.h"
 #include "sessao.h"
@@ -42,15 +44,20 @@ constexpr size_t TAM_ASSINATURA = BYTES_ASSINATURA * 2;
 constexpr unsigned long AVISO_REPETIDO_MS = 60000;
 const IPAddress BROADCAST(255, 255, 255, 255);
 
+constexpr char TIPOS_ORDENADOS[] = "EQLC";
+
 struct Par {
   InfoPar info;
   SessaoPar sessao;
-  uint32_t ultimoSeqEstado = 0;  // último ESTADO aplicado (um estado mais velho que chegue atrasado é ignorado)
+  uint32_t ultimoPorTipo[sizeof(TIPOS_ORDENADOS) - 1] = {};
+  uint32_t seqIp = 0;
+  unsigned long ultimoUdp = 0;
   bool online = false;
 };
 
 WiFiUDP udp;
 bool udpAberto = false;
+bool protocoloAtivo = false;
 TratadorMensagem tratador = nullptr;
 uint32_t minhaSessao = 0;
 uint32_t meuDesafio = 0;  // vai no eco das outras placas; muda a cada sessão nova aceita (sessao.h)
@@ -114,9 +121,13 @@ size_t montar(char* buf, size_t capacidade, char tipo, const char* dados) {
   return n + TAM_ASSINATURA;
 }
 
-void transmitir(const IPAddress& destino, const char* buf, size_t n) {
+bool usaEspNow(char tipo) {
+  return tipo == MSG_ESTADO || tipo == MSG_PEDIDO || tipo == MSG_LIBERAR || tipo == MSG_RESPOSTA;
+}
+
+void transmitirUdp(const IPAddress& destino, const char* buf, size_t n) {
   if (!udpAberto || !wifiConectado()) return;
-  udp.beginPacket(destino, PORTA_UDP);
+  if (!udp.beginPacket(destino, PORTA_UDP)) return;
   udp.write(reinterpret_cast<const uint8_t*>(buf), n);
   udp.endPacket();
 }
@@ -130,28 +141,27 @@ bool lerNumero(const char* texto, int base, uint32_t& valor) {
   return true;
 }
 
-void recusar(const IPAddress& de) {
+void recusar(const char* de) {
   recusadas++;
   unsigned long agora = millis();
   if (!avisouRecusa || agora - ultimoAvisoRecusa >= AVISO_REPETIDO_MS) {
     avisouRecusa = true;
     ultimoAvisoRecusa = agora;
     registrar("Mensagem com assinatura inválida vinda de %s: a chave do grupo é a mesma nas 3 placas?",
-              de.toString().c_str());
+              de);
   }
 }
 
-void avisarConflito(const IPAddress& de) {
+void avisarConflito(const char* de) {
   unsigned long agora = millis();
-  String ip = de.toString();
-  if (strcmp(conflito, ip.c_str()) != 0 || agora - ultimoAvisoConflito >= AVISO_REPETIDO_MS) {
-    strlcpy(conflito, ip.c_str(), sizeof(conflito));
+  if (!conflito[0] || agora - ultimoAvisoConflito >= AVISO_REPETIDO_MS) {
+    strlcpy(conflito, de, sizeof(conflito));
     ultimoAvisoConflito = agora;
     registrar("ATENÇÃO: a placa %s também está configurada como %s", conflito, nomeExibicao(meuPapel()));
   }
 }
 
-void processar(char* msg, const IPAddress& de, unsigned long agora) {
+void processar(char* msg, const IPAddress* ip, unsigned long agora) {
   if (strncmp(msg, PREFIXO, sizeof(PREFIXO) - 1) != 0) return;  // não é do Interlock
 
   // Grupo primeiro: outro conjunto de portas na mesma rede é ignorado sem contar como recusa.
@@ -159,6 +169,8 @@ void processar(char* msg, const IPAddress& de, unsigned long agora) {
   unsigned long grupo = strtoul(msg + sizeof(PREFIXO) - 1, &fim, 10);
   if (*fim != '|' || grupo != cfgRede.grupo) return;
 
+  String endereco = ip ? ip->toString() : String("ESP-NOW");
+  const char* de = endereco.c_str();
   char* barra = strrchr(msg, '|');
   if (!barra || strlen(barra + 1) != TAM_ASSINATURA) return;
   char esperada[TAM_ASSINATURA + 1];
@@ -189,6 +201,7 @@ void processar(char* msg, const IPAddress& de, unsigned long agora) {
   if (sscanf(campos[3], "%8x,%8x,%8x", &ecos[0], &ecos[1], &ecos[2]) != 3) return;
   if (strlen(campos[4]) != 1) return;
   char tipo = campos[4][0];
+  if (!ip && !usaEspNow(tipo)) return;
   const char* dados = campos[5];
 
   if (origem == meuPapel()) {
@@ -204,26 +217,36 @@ void processar(char* msg, const IPAddress& de, unsigned long agora) {
   }
 
   Par& par = pares[indice(origem)];
+  if (tipo != MSG_ESTADO && sessao != par.sessao.sessao) return;  // só ESTADO estabelece uma sessão
   Aceite aceite = avaliarMensagem(par.sessao, meuDesafio, sessao, seq, ecos[indice(meuPapel())], ecos[indice(origem)]);
   if (!aceitou(aceite)) return;
 
   if (aceite == Aceite::NOVA_SESSAO) {
     // Desafio novo: uma mensagem gravada antes desta não consegue mais abrir uma sessão (sessao.h).
     meuDesafio = sortearNaoZero();
-    par.ultimoSeqEstado = 0;
+    memset(par.ultimoPorTipo, 0, sizeof(par.ultimoPorTipo));
+    par.seqIp = 0;
+    par.info.ip = IPAddress();
     registrar(par.info.conhecida ? "%s reiniciou e voltou a comunicar (%s)" : "%s encontrada na rede (%s)",
-              nomeExibicao(origem), de.toString().c_str());
+              nomeExibicao(origem), de);
     par.info.conhecida = true;
-  } else if (!par.online) {
-    registrar("%s voltou a comunicar (%s)", nomeExibicao(origem), de.toString().c_str());
   }
+  const char* pos = strchr(TIPOS_ORDENADOS, tipo);
+  if (pos) {
+    uint32_t& ultimo = par.ultimoPorTipo[pos - TIPOS_ORDENADOS];
+    if (seq <= ultimo) return;
+    ultimo = seq;
+  }
+  if (!par.online && aceite != Aceite::NOVA_SESSAO) registrar("%s voltou a comunicar (%s)", nomeExibicao(origem), de);
   par.online = true;
-  par.info.ip = de;
+  if (ip && seq > par.seqIp) {
+    par.info.ip = *ip;
+    par.seqIp = seq;
+    par.ultimoUdp = agora;
+  }
   par.info.ultimoContato = agora;
 
   if (tipo == MSG_ESTADO) {
-    if (seq <= par.ultimoSeqEstado) return;  // estado mais velho que o já aplicado
-    par.ultimoSeqEstado = seq;
     par.info.rssi = campoNumero(dados, "rssi", 0);
     campoTexto(dados, "fw", par.info.fw, sizeof(par.info.fw));
     par.info.ligadaS = campoNumero(dados, "up", 0);
@@ -243,25 +266,35 @@ void iniciarProtocolo(TratadorMensagem t) {
     registrar("Sem a chave do grupo: esta placa funciona sozinha até a chave ser definida na página");
     return;
   }
+  protocoloAtivo = true;
   udpAberto = udp.begin(PORTA_UDP);
   if (!udpAberto) registrar("ERRO: não consegui abrir a porta UDP %u", PORTA_UDP);
 }
 
 void atualizarProtocolo(unsigned long agora) {
-  if (!udpAberto) return;
-  for (int i = 0; i < 8; i++) {  // no máximo 8 por volta, para não segurar o resto do programa
+  if (!protocoloAtivo) return;
+  atualizarEspNow(agora);
+  for (int i = 0; i < 8 && udpAberto; i++) {
     int tamanho = udp.parsePacket();
     if (tamanho <= 0) break;
     int lidos = udp.read(entrada, TAM_MAX);
     IPAddress de = udp.remoteIP();
     udp.clear();  // descarta o resto do pacote, se houver
-    if (lidos <= 0 || tamanho > static_cast<int>(TAM_MAX)) continue;  // grande demais: não é nosso
+    if (!wifiConectado() || lidos <= 0 || lidos != tamanho || memchr(entrada, 0, lidos)) continue;
     entrada[lidos] = 0;
-    processar(entrada, de, agora);
+    processar(entrada, &de, agora);
+  }
+  for (int i = 0; i < 8; i++) {
+    int n = receberEspNow(entrada);
+    if (!n) break;
+    if (n < 0 || n > static_cast<int>(TAM_ESP_NOW) || memchr(entrada, 0, n)) continue;
+    entrada[n] = 0;
+    processar(entrada, nullptr, agora);
   }
 
   for (uint8_t i = 0; i < NUM_PAPEIS; i++) {
     Par& par = pares[i];
+    if (agora - par.ultimoUdp >= SEM_COMUNICACAO_MS) par.info.ip = IPAddress();
     if (par.online && agora - par.info.ultimoContato >= SEM_COMUNICACAO_MS) {
       par.online = false;
       registrar("%s sem comunicação", nomeExibicao(static_cast<Papel>(i)));
@@ -297,7 +330,9 @@ void enviarPara(Papel destino, char tipo, const String& dados) {
   String completo = String("para=") + codigoPapel(destino) + ";" + dados;
   size_t n = montar(saida, sizeof(saida), tipo, completo.c_str());
   if (!n) return;
-  transmitir(parOnline(destino) ? pares[indice(destino)].info.ip : BROADCAST, saida, n);
+  const IPAddress& ip = pares[indice(destino)].info.ip;
+  transmitirUdp(static_cast<uint32_t>(ip) ? ip : BROADCAST, saida, n);
+  if (usaEspNow(tipo)) enviarEspNow(saida, n);
 }
 
 void enviarEstado(const String& dados, bool direto) {
@@ -309,12 +344,13 @@ void enviarEstado(const String& dados, bool direto) {
 
   size_t n = montar(saida, sizeof(saida), MSG_ESTADO, completo.c_str());
   if (!n) return;
-  transmitir(BROADCAST, saida, n);
+  transmitirUdp(BROADCAST, saida, n);
+  enviarEspNow(saida, n);
   // A mesma mensagem direto: quem receber as duas descarta a segunda (mesmo seq).
   if (direto) {
     for (uint8_t i = 0; i < NUM_PAPEIS; i++) {
       Papel p = static_cast<Papel>(i);
-      if (parOnline(p)) transmitir(pares[i].info.ip, saida, n);
+      if (parOnline(p) && static_cast<uint32_t>(pares[i].info.ip)) transmitirUdp(pares[i].info.ip, saida, n);
     }
   }
 }

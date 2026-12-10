@@ -9,6 +9,8 @@ struct HostApi {
   void (*digitalWrite)(int dispositivo, int pino, int valor);
   void (*udpEnviar)(int dispositivo, uint32_t ipDestino, const uint8_t* dados, size_t n);
   int (*udpReceber)(int dispositivo, uint8_t* buf, size_t capacidade, uint32_t* ipOrigem);
+  void (*nowEnviar)(int dispositivo, const char* dados, size_t n);
+  int (*nowReceber)(int dispositivo, char* dados, size_t capacidade);
   uint32_t (*aleatorio)();
   int (*wifiConectado)(int dispositivo);
   void (*log)(int dispositivo, const char* texto);

@@ -76,6 +76,7 @@ struct Pacote {
   uint32_t origemIp;
   uint32_t destinoIp;
   std::string dados;
+  uint8_t canalNow = 0;  // zero identifica UDP
 };
 
 struct Placa {
@@ -83,10 +84,11 @@ struct Placa {
   int entrada[40];
   int saida[40];
   bool wifi = true;
+  uint8_t canal = 6;
   bool ligada = true;
   unsigned long bootEm = 0;
   unsigned long relogioInicial = 0;  // millis() da placa no boot (para testar o estouro do millis)
-  std::deque<Pacote> caixa;
+  std::deque<Pacote> caixa, caixaNow;
   std::vector<std::string> log;
 };
 
@@ -94,6 +96,10 @@ Placa placas[3];
 unsigned long agora = 0;
 std::mt19937 rng(20261013);
 double perda = 0.0;
+double perdaNow = 0.0;
+bool roteador = true, radioNow = true;  // como no firmware: ESP-NOW ligado com papel e chave
+uint8_t canalRoteador = 6;
+unsigned recebidosUdp = 0, recebidosNow = 0;
 int latMin = 1, latMax = 6;
 std::vector<Pacote> emTransito;
 bool reterLiberar = false;  // segura os LIBERAR para a porta A (cenário do comando atrasado)
@@ -114,8 +120,10 @@ double sorteio() { return std::uniform_real_distribution<double>(0, 1)(rng); }
 unsigned long h_millis(int d) { return placas[d].relogioInicial + (agora - placas[d].bootEm); }
 int h_digitalRead(int d, int p) { return placas[d].entrada[p]; }
 void h_digitalWrite(int d, int p, int v) { placas[d].saida[p] = v; }
+int h_wifi(int d) { return roteador && placas[d].wifi && placas[d].canal == canalRoteador; }
+
 void h_udpEnviar(int d, uint32_t ip, const uint8_t* dados, size_t n) {
-  if (!placas[d].wifi) return;
+  if (!h_wifi(d)) return;
   std::string s(reinterpret_cast<const char*>(dados), n);
   if (gravar) gravados.push_back({0, -1, ipDe(d), ip, s});
   for (int k = 0; k < 3; k++) {
@@ -136,8 +144,30 @@ int h_udpReceber(int d, uint8_t* buf, size_t cap, uint32_t* de) {
   *de = p.origemIp;
   return static_cast<int>(p.dados.size());
 }
+void h_nowEnviar(int d, const char* dados, size_t n) {
+  if (n > 250) {  // o firmware descarta: este tipo de mensagem nunca chegaria pelo ESP-NOW
+    printf("  FALHOU quadro ESP-NOW de %zu bytes (máximo 250)\n", n);
+    falhas++;
+  }
+  if (!radioNow || n > 250) return;
+  for (int k = 0; k < 3; k++) {
+    if (k == d || placas[d].canal != placas[k].canal || sorteio() < perdaNow) continue;
+    int lat = std::uniform_int_distribution<int>(2, 10)(rng);
+    emTransito.push_back({agora + lat, k, ipDe(d), 0xFFFFFFFFu, std::string(dados, n), placas[d].canal});
+  }
+}
+
+int h_nowReceber(int d, char* dados, size_t cap) {
+  auto& c = placas[d].caixaNow;
+  if (c.empty()) return 0;
+  const std::string& s = c.front().dados;
+  int n = s.size() <= cap ? static_cast<int>(s.size()) : -1;
+  if (n > 0) memcpy(dados, s.data(), n);
+  c.pop_front();
+  return n;
+}
+
 uint32_t h_aleatorio() { return rng(); }
-int h_wifi(int d) { return placas[d].wifi; }
 void h_log(int d, const char* t) {
   placas[d].log.push_back(t);
   if (verboso) printf("        %7.3f %s %s", agora / 1000.0, NOMES[d], t);
@@ -145,7 +175,7 @@ void h_log(int d, const char* t) {
 void h_reiniciar(int d) { printf("        !! %s pediu reinício\n", NOMES[d]); }
 
 HostApi API = {h_millis, h_digitalRead, h_digitalWrite, h_udpEnviar, h_udpReceber,
-               h_aleatorio, h_wifi, h_log, h_reiniciar};
+               h_nowEnviar, h_nowReceber, h_aleatorio, h_wifi, h_log, h_reiniciar};
 int atual = 0;  // placa que está rodando agora
 namespace sim {
 const HostApi* host() { return &API; }
@@ -162,6 +192,7 @@ void carregar(int d, Instancia* inst, unsigned long relogioInicial = 0) {
   Placa& p = placas[d];
   p.inst = inst;
   p.caixa.clear();
+  p.caixaNow.clear();
   p.log.clear();
   p.bootEm = agora;
   p.relogioInicial = relogioInicial;
@@ -177,19 +208,25 @@ void passo() {
   agora++;
   for (size_t i = 0; i < emTransito.size();) {
     if (emTransito[i].entrega <= agora) {
-      Placa& dst = placas[emTransito[i].destino];
-      if (reterLiberar && emTransito[i].destino == PA && emTransito[i].dados.find("|L|") != std::string::npos) {
-        retidos.push_back(emTransito[i]);
-      } else if (calarEstadoA && emTransito[i].origemIp == ipDe(PA) &&
-                 emTransito[i].dados.find("|E|") != std::string::npos) {
+      const Pacote& p = emTransito[i];
+      Placa& dst = placas[p.destino];
+      if (reterLiberar && p.destino == PA && p.dados.find("|L|") != std::string::npos) {
+        retidos.push_back(p);
+      } else if (calarEstadoA && p.origemIp == ipDe(PA) && p.dados.find("|E|") != std::string::npos) {
         // perdido
-      } else if (reterRespostaA && emTransito[i].destino == PA && emTransito[i].dados.find("|R|") != std::string::npos) {
+      } else if (reterRespostaA && p.destino == PA && p.dados.find("|R|") != std::string::npos) {
         // perdido
-      } else if (calarEstadoDe >= 0 && emTransito[i].origemIp == ipDe(calarEstadoDe) &&
-                 emTransito[i].destino == calarEstadoPara && emTransito[i].dados.find("|E|") != std::string::npos) {
+      } else if (calarEstadoDe >= 0 && p.origemIp == ipDe(calarEstadoDe) && p.destino == calarEstadoPara &&
+                 p.dados.find("|E|") != std::string::npos) {
         // perdido
-      } else if (dst.wifi && dst.ligada) {
-        dst.caixa.push_back(emTransito[i]);
+      } else if (dst.ligada) {
+        if (p.canalNow && radioNow && p.canalNow == dst.canal) {
+          dst.caixaNow.push_back(p);
+          recebidosNow++;
+        } else if (!p.canalNow && h_wifi(p.destino)) {
+          dst.caixa.push_back(p);
+          recebidosUdp++;
+        }
       }
       emTransito.erase(emTransito.begin() + i);
     } else {
@@ -371,6 +408,19 @@ void cenarioAlarme() {
   porta(PA, false);
   rodar(300);
   confere(!buzzer(PA), "porta fechou: buzzer desligou");
+
+  porta(PA, true);
+  rodar(61000);
+  confere(buzzer(PA), "de novo em alarme");
+  size_t m = marca(PORTARIA);
+  placas[PA].ligada = false;  // a placa da A some no meio do alarme (energia, rádio)
+  rodar(8000);
+  confere(buzzer(PA), "a A sumiu tocando: o buzzer segue");
+  confere(logTem(PORTARIA, "sem comunicação durante o alarme", m), "a portaria registra");
+  porta(PA, false);
+  carregar(PA, &I_PORTA_A_R);  // a A volta (religou) com a porta fechada
+  rodar(3000);
+  confere(!buzzer(PA), "a A voltou fechada: o buzzer desliga");
 }
 
 void cenarioBotoesPortaria() {
@@ -566,7 +616,8 @@ void cenarioBotaoPortariaContraFacial() {
 }
 
 void cenarioIsoladas(bool liberarSemComunicacao) {
-  titulo(liberarSemComunicacao ? "Wi-Fi caiu em todas, regra 'liberar'" : "Wi-Fi caiu em todas, regra 'bloquear'");
+  titulo(liberarSemComunicacao ? "Rádio sem comunicação em todas (sem Wi-Fi e sem ESP-NOW), regra 'liberar'"
+                                : "Rádio sem comunicação em todas (sem Wi-Fi e sem ESP-NOW), regra 'bloquear'");
   reiniciarTudo();
   regra(PORTARIA, liberarSemComunicacao);  // só na portaria: as portas copiam do estado dela
   rodar(2000);
@@ -576,6 +627,7 @@ void cenarioIsoladas(bool liberarSemComunicacao) {
             "as portas copiaram a regra da portaria");
   }
   for (int d = 0; d < 3; d++) placas[d].wifi = false;
+  radioNow = false;
   bypassEsperado = liberarSemComunicacao;  // com 'liberar', as duas podem abrir: é o combinado
   rodar(6000);
   confere(logTem(PA, "isolada"), "porta A em modo isolada");
@@ -584,6 +636,7 @@ void cenarioIsoladas(bool liberarSemComunicacao) {
   acionar(PORTARIA, BOTAO_B);
   confere(!liberada(PB), "botão da portaria não alcança a B (sem rede)");
   for (int d = 0; d < 3; d++) placas[d].wifi = true;
+  radioNow = true;
   bypassEsperado = false;
   rodar(8000);
   confere(logTem(PA, "Funcionando com a portaria"), "Wi-Fi voltou: A volta a funcionar com a portaria");
@@ -893,6 +946,120 @@ void cenarioPedidoSemResposta() {
   confere(liberada(PB), "a B abre depois");
 }
 
+void cenarioRoteadorCai() {
+  titulo("ESP-NOW: Wi-Fi de uma placa cai, depois o roteador sai do ar");
+  radioNow = true;
+  reiniciarTudo();
+  placas[PA].wifi = false;
+  rodar(6000);
+  acionar(PA, FACIAL, 900);
+  confere(liberada(PA) && logTem(PORTARIA, "Porta A liberada (facial)"), "A sem IP ainda pede e avisa a portaria");
+  rodar(6000);
+
+  roteador = false;
+  perdaNow = 0.10;
+  const unsigned udpAntes = recebidosUdp, nowAntes = recebidosNow;
+  const size_t m = marca(PORTARIA);
+  rodar(32000);
+  acionar(PORTARIA, BOTAO_B, 900);
+  confere(liberada(PB), "botão B da portaria libera pelo ESP-NOW");
+  confere(!logTem(PORTARIA, "sem comunicação", m), "portaria recebe estados durante todo o corte");
+  confere(recebidosUdp == udpAntes && recebidosNow > nowAntes && maiorSobreposicao == 0,
+          "só ESP-NOW entregou pacotes durante o corte, sem liberar as duas");
+}
+
+void cenarioRoteadorCaiLiberada() {
+  titulo("ESP-NOW: roteador cai durante uma passagem");
+  radioNow = true;
+  reiniciarTudo();
+  acionar(PA, FACIAL);
+  confere(liberada(PA), "A começou a passagem com o roteador ligado");
+  roteador = false;
+  porta(PA, true);
+  rodar(300);
+  confere(liberada(PA), "a queda não cortou a liberação");
+  acionar(PORTARIA, BOTAO_B, 900);
+  confere(!liberada(PB), "B fica travada durante a passagem");
+  rodar(61000);
+  confere(!liberada(PA) && buzzer(PA), "A segue aberta após travar e o alarme chega à portaria");
+  acionar(PB, FACIAL, 900);
+  confere(!liberada(PB), "B segue bloqueada com A aberta");
+  porta(PA, false);
+  rodar(300);
+  acionar(PB, BOTAO, 900);
+  confere(liberada(PB) && !buzzer(PA) && maiorSobreposicao == 0, "A fechou; B abre e o buzzer apaga");
+}
+
+void cenarioRoteadorMudaCanal() {
+  titulo("ESP-NOW: roteador volta em outro canal");
+  radioNow = true;
+  reiniciarTudo();
+  confere(definirSenha(PORTARIA, "admin", "Nova#123"), "senha da portaria fora do padrão");
+  rodar(3000);
+  roteador = false;
+  confere(criarConta(PORTARIA, "maria", "abcdef"), "nova conta durante o corte");
+  rodar(6000);
+  confere(!senhaConfere(PA, "maria", "abcdef"), "a lista aguarda o UDP");
+
+  roteador = true;
+  canalRoteador = 11;
+  placas[PORTARIA].canal = 11;
+  rodar(6000);
+  acionar(PORTARIA, BOTAO_A, 900);
+  confere(!liberada(PA) && !liberada(PB), "durante a divisão, a portaria não alcança as portas");
+  placas[PA].canal = 11;
+  rodar(2000);
+  acionar(PA, FACIAL, 900);
+  confere(!liberada(PA), "A já alcança a portaria, mas B está sem comunicação");
+  placas[PB].canal = 11;
+  const unsigned udpAntes = recebidosUdp, nowAntes = recebidosNow;
+  rodar(8000);
+  acionar(PORTARIA, BOTAO_B, 900);
+  confere(liberada(PB) && maiorSobreposicao == 0, "novo canal: a portaria voltou a liberar com intertravamento");
+  confere(recebidosUdp > udpAntes && recebidosNow > nowAntes, "os dois caminhos entregam no novo canal");
+  confere(senhaConfere(PA, "maria", "abcdef") && senhaConfere(PB, "maria", "abcdef"), "contas sincronizaram por UDP");
+}
+
+void cenarioOrdemDosCaminhos() {
+  titulo("ESP-NOW: estado novo chega antes do comando, UDP traz a cópia");
+  radioNow = true;
+  reiniciarTudo();
+  reterLiberar = true;
+  acionar(PORTARIA, BOTAO_A);
+  bypassPagina(true);
+  rodar(100);
+  bypassPagina(false);
+  rodar(100);
+  confere(!liberada(PA), "comando retido; estados mais novos já passaram");
+
+  const Pacote* now = nullptr;
+  const Pacote* udp = nullptr;
+  for (const auto& p : retidos) {
+    if (p.canalNow && !now) now = &p;
+  }
+  for (const auto& p : retidos) {
+    if (now && !p.canalNow && p.dados == now->dados) udp = &p;
+  }
+  confere(now && udp, "as duas vias carregam exatamente o mesmo comando assinado");
+  if (!now || !udp) return;
+  const Pacote copiaUdp = *udp;
+  auto respostas = [] {
+    return std::count_if(gravados.begin(), gravados.end(), [](const Pacote& p) {
+      return p.origemIp == ipDe(PA) && p.dados.find("|R|") != std::string::npos;
+    });
+  };
+  gravar = true;
+  placas[PA].caixaNow.push_back(*now);
+  rodar(20);
+  const auto n = respostas();
+  confere(liberada(PA) && n == 1, "comando dentro da janela é aceito depois do estado novo");
+  placas[PA].caixa.push_back(copiaUdp);
+  rodar(20);
+  gravar = false;
+  confere(respostas() == n && !logTem(PA, "Liberação renovada") && maiorSobreposicao == 0,
+          "a cópia não gera nova resposta nem nova liberação");
+}
+
 int main(int argc, char** argv) {
   // simulador <n> [-v]: roda o cenário n (placas recém-ligadas); sem n, mostra quantos são.
   void (*cenarios[])() = {
@@ -902,7 +1069,8 @@ int main(int argc, char** argv) {
       [] { cenarioIsoladas(true); }, [] { cenarioIsoladas(false); }, cenarioReinicioPortaria, cenarioRepeticao,
       cenarioPortaForcada, cenarioPerdaPesada, cenarioEstouroMillis, cenarioSemPortariaComPerda,
       cenarioBotaoPortariaContraFacial, cenarioContas, cenarioDestino, cenarioComandoAtrasado, cenarioEstadoPerdido,
-      cenarioBypassDesliga, cenarioComandoAntesDaResolucao, cenarioPedidoSemResposta};
+      cenarioBypassDesliga, cenarioComandoAntesDaResolucao, cenarioPedidoSemResposta,
+      cenarioRoteadorCai, cenarioRoteadorCaiLiberada, cenarioRoteadorMudaCanal, cenarioOrdemDosCaminhos};
   int total = sizeof(cenarios) / sizeof(cenarios[0]);
   if (argc < 2) {
     printf("%d\n", total);
