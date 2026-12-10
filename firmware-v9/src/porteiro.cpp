@@ -212,6 +212,9 @@ Motivo avaliarAbertura(Papel porta, unsigned long agora) { return avaliar(porta,
 
 Motivo abrirPelaPortaria(Papel porta, Origem origem, unsigned long agora) {
   uint8_t i = idx(porta);
+  // Um "abrir" para esta porta ainda sem resposta: não manda outro. A porta recusaria o segundo (já
+  // resolveu o primeiro), e a recusa tiraria a reserva do primeiro antes de o estado dela chegar.
+  if (comandos[i].ativo) return Motivo::LIBERADO;
   Motivo motivo = avaliarAbertura(porta, agora);
   bool ok = motivoLibera(motivo);
   novoResultado(portas[i], ok, motivo, origem, agora);

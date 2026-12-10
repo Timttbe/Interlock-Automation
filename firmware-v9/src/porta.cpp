@@ -77,12 +77,17 @@ struct {
 esp_timer_handle_t temporizador = nullptr;
 volatile unsigned long fimDaLiberacao = 0;
 
-// Se este disparo coincidir (microssegundos) com uma liberação nova, o laço religa os relés na volta
-// seguinte (atualizar).
+// Ele roda em outra tarefa (outro núcleo): o corte dele e o liga de uma renovação passam pela mesma
+// seção crítica, senão um disparo atrasado cortaria a renovação (ou um liga atrasado viria depois do corte).
+portMUX_TYPE travaRele = portMUX_INITIALIZER_UNLOCKED;
+
 void cortarNoFim(void*) {
-  if (static_cast<long>(millis() - fimDaLiberacao) < 0) return;  // liberação renovada depois de armar
-  ima.cortar();
-  sinaleira.cortar();
+  portENTER_CRITICAL(&travaRele);
+  if (static_cast<long>(millis() - fimDaLiberacao) >= 0) {  // senão a liberação foi renovada depois de armar
+    ima.cortar();
+    sinaleira.cortar();
+  }
+  portEXIT_CRITICAL(&travaRele);
 }
 
 RespostaGuardada respostaLiberar;  // último LIBERAR da portaria
@@ -126,9 +131,12 @@ void liberar(Origem origem, bool comBypass, unsigned long agora) {
   est.origem = origem;
   abriuNaLiberacao = sensor.ativa();  // se já estava aberta, trava assim que fechar
   abriuSemLiberacao = false;
+  refMinima = meuUltimoSeq();  // um "abrir" decidido antes desta liberação chega atrasado (tratarLiberar)
+  portENTER_CRITICAL(&travaRele);
   fimDaLiberacao = agora + est.duracaoMs;  // antes de ligar: um disparo antigo não corta esta liberação
   ima.ligar(true);
   sinaleira.ligar(true);
+  portEXIT_CRITICAL(&travaRele);
   if (temporizador) {
     esp_timer_stop(temporizador);
     esp_timer_start_once(temporizador, est.duracaoMs * 1000ULL);
@@ -257,9 +265,14 @@ void tratarLiberar(const char* dados, unsigned long agora) {
 // quando a portaria sumir; se a gravação falhar, vale até reiniciar, e a portaria manda de novo.
 void adotarRegra(const char* dados) {
   long sc = campoNumero(dados, "sc", -1);
-  if (sc < 0 || (sc == 1) == cfgOperacao.liberarSemComunicacao) return;
+  static bool faltaGravar = false;  // a flash falhou: tenta de novo no próximo estado da portaria
+  if (sc < 0 || ((sc == 1) == cfgOperacao.liberarSemComunicacao && !faltaGravar)) return;
+  bool mudou = (sc == 1) != cfgOperacao.liberarSemComunicacao;
   cfgOperacao.liberarSemComunicacao = sc == 1;
   bool gravou = salvarOperacao();
+  faltaGravar = !gravou;
+  if (!mudou && gravou) registrar("Regra sem comunicação gravada na flash");
+  if (!mudou) return;
   registrar("Regra sem comunicação recebida da portaria: %s%s", sc == 1 ? "liberar" : "bloquear",
             gravou ? "" : " (ERRO: não consegui gravar na flash)");
 }
@@ -325,12 +338,6 @@ void atualizar(unsigned long agora) {
   }
 
   if (est.liberada && agora - est.liberadaEm >= est.duracaoMs) travar("tempo de abertura acabou");
-  // Uma renovação no mesmo instante do disparo do temporizador de reserva pode ter ficado sem os relés
-  // (cortarNoFim): com o tempo ainda correndo (millis de agora, como o do temporizador), eles voltam.
-  if (est.liberada && static_cast<long>(millis() - fimDaLiberacao) < 0) {
-    ima.ligar(true);
-    sinaleira.ligar(true);
-  }
 
   unsigned long limiteAlarme = cfgOperacao.tempoAlarmeS * 1000UL;
   bool forcada = abriuSemLiberacao && ALARME_FORCADA_MS < limiteAlarme;

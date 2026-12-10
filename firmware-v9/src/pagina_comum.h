@@ -416,7 +416,7 @@ async function api(url,dados){
   catch(e){throw new Error('Sem resposta da placa: confira se o comando valeu antes de repetir.')}
   let j={};try{j=await r.json()}catch(e){}
   if(r.status===401&&url!=='/api/entrar')mostrarLogin();
-  if(!r.ok||j.ok===false)throw new Error(j.erro||('A placa respondeu '+r.status));
+  if(!r.ok||j.ok!==true)throw new Error(j.erro||(r.ok?'Resposta incompleta da placa: confira se o comando valeu.':'A placa respondeu '+r.status));
   return j}
 
 // Uma seção por página, escolhida pelo endereço (#painel, #rede...).
@@ -654,7 +654,7 @@ $('#formLogin').onsubmit=async ev=>{
   catch(e){erro.textContent=e.message;f.senha.select()}};
 $('#btnSair').onclick=async()=>{try{await api('/api/sair')}catch(e){}location.reload()};
 $('#btnReiniciar').onclick=async()=>{
-  if(!E||!confirm('Reiniciar '+E.nome+' agora? Leva uns 20 s, e nesse tempo ela fica sem comunicação: uma porta fica travada e, com a regra "bloquear", a outra porta também não abre. Com uma porta aberta, o reinício espera ela fechar.'))return;
+  if(!E||!confirm('Reiniciar '+E.nome+' agora? Leva uns 20 s, e nesse tempo ela fica sem comunicação: '+(E.papel==='PORTEIRO'?'as portas decidem entre elas, sem os botões e a página da portaria.':'esta porta fica travada e, com a regra "bloquear", a outra também não abre. Com a porta aberta, o reinício espera ela fechar.')))return;
   try{const j=await api('/api/reiniciar');aviso(j.msg);aguardarReinicio()}catch(e){aviso(e.message,true)}};
 
 $('#formRede').dhcp.onchange=modoIp;

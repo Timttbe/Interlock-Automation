@@ -106,6 +106,7 @@ bool reterLiberar = false;  // segura os LIBERAR para a porta A (cenário do com
 bool calarEstadoA = false;  // some com os ESTADO da porta A (os outros pacotes dela passam)
 bool reterRespostaA = false;  // segura as RESPOSTA da portaria para a porta A (some com elas)
 int calarEstadoDe = -1, calarEstadoPara = -1;  // some com os ESTADO de uma placa para outra
+int calarRespostaDe = -1, calarRespostaPara = -1;  // some com as RESPOSTA de uma placa para outra
 std::vector<Pacote> retidos;
 bool verboso = false;
 bool gravar = false;
@@ -219,6 +220,9 @@ void passo() {
       } else if (calarEstadoDe >= 0 && p.origemIp == ipDe(calarEstadoDe) && p.destino == calarEstadoPara &&
                  p.dados.find("|E|") != std::string::npos) {
         // perdido
+      } else if (calarRespostaDe >= 0 && p.origemIp == ipDe(calarRespostaDe) && p.destino == calarRespostaPara &&
+                 p.dados.find("|R|") != std::string::npos) {
+        // perdido
       } else if (dst.ligada) {
         if (p.canalNow && radioNow && p.canalNow == dst.canal) {
           dst.caixaNow.push_back(p);
@@ -256,6 +260,7 @@ void reiniciarTudo(unsigned long relogioInicial = 0) {
   calarEstadoA = false;
   reterRespostaA = false;
   calarEstadoDe = calarEstadoPara = -1;
+  calarRespostaDe = calarRespostaPara = -1;
   retidos.clear();
   perda = 0;
   bypassEsperado = false;
@@ -1143,6 +1148,25 @@ void cenarioPortariaSomeNoPedido() {
   confere(errado == 0, "a portaria nunca registra 'não abriu' para a A que abriu");
 }
 
+void cenarioBotaoDuasVezes() {
+  titulo("Botão A da portaria duas vezes com as respostas da A se perdendo: a portaria não manda o segundo");
+  reiniciarTudo();
+  calarEstadoDe = calarRespostaDe = PA;  // a portaria não fica sabendo que a A liberou
+  calarEstadoPara = calarRespostaPara = PORTARIA;
+  size_t m = marca(PORTARIA);
+  acionar(PORTARIA, BOTAO_A);
+  confere(liberada(PA), "o primeiro 'abrir' libera a A");
+  rodar(100);
+  acionar(PORTARIA, BOTAO_A);  // o primeiro ainda espera a resposta
+  rodar(100);
+  calarRespostaDe = calarRespostaPara = -1;  // as respostas voltam a chegar
+  rodar(400);
+  acionar(PORTARIA, BOTAO_B);
+  confere(!liberada(PB), "a B continua travada");
+  confere(!logTem(PORTARIA, "recusou abrir", m), "a portaria segura a B sozinha (a reserva da A ficou)");
+  confere(maiorSobreposicao == 0, "nunca as duas destravadas juntas");
+}
+
 int main(int argc, char** argv) {
   // simulador <n> [-v]: roda o cenário n (placas recém-ligadas); sem n, mostra quantos são.
   void (*cenarios[])() = {
@@ -1154,7 +1178,7 @@ int main(int argc, char** argv) {
       cenarioBotaoPortariaContraFacial, cenarioContas, cenarioDestino, cenarioComandoAtrasado, cenarioEstadoPerdido,
       cenarioBypassDesliga, cenarioComandoAntesDaResolucao, cenarioPedidoSemResposta,
       cenarioRoteadorCai, cenarioRoteadorCaiLiberada, cenarioRoteadorMudaCanal, cenarioOrdemDosCaminhos,
-      cenarioSumiuNaPassagem, cenarioEntradaPresa, cenarioPortariaSomeNoPedido};
+      cenarioSumiuNaPassagem, cenarioEntradaPresa, cenarioPortariaSomeNoPedido, cenarioBotaoDuasVezes};
   int total = sizeof(cenarios) / sizeof(cenarios[0]);
   if (argc < 2) {
     printf("%d\n", total);

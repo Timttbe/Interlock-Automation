@@ -168,7 +168,7 @@ registro estragado, texto comprido, falha da flash, gravação que falha no meio
 Precisa de gcc e g++ no PATH (MSYS2/MinGW). O ambiente liga tudo estático (`scripts/testes_pc.py`) para
 não depender das DLLs do compilador.
 
-O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 34 cenários, e serve as
+O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 35 cenários, e serve as
 páginas para ver sem placa nenhuma.
 
 Antes de gravar nas placas: compile os dois ambientes, rode os testes, rode o simulador com os dois perfis
@@ -349,6 +349,18 @@ Revisão do Kiro (GPT) das correções acima:
   dessa decisão; antes avisava "a portaria não respondeu", e a portaria registrava que ela não tinha aberto.
 - Antes de reiniciar, a fila inteira do registro vai para a flash (antes, só 4 eventos).
 - O formulário "Funcionamento" só acompanha uma mudança feita em outra sessão se a pessoa não tiver mexido nele.
+
+Revisão do Codex das correções acima:
+- O temporizador de reserva do relé (outro núcleo) e a liberação passam pela mesma seção crítica, e o laço
+  não religa mais o relé a cada volta. O religar podia cair logo depois do corte do temporizador e, com o laço
+  parado em seguida, deixar a porta solta além do tempo.
+- A portaria não manda um segundo "abrir" para a mesma porta enquanto o primeiro espera resposta: a porta
+  recusaria o segundo, e essa recusa tirava a reserva do primeiro (a portaria podia soltar a outra porta).
+- Toda liberação, inclusive a decidida sem a portaria, conta para recusar um "abrir" atrasado.
+- Regra "sem comunicação" que a flash não gravou é gravada de novo no próximo estado da portaria.
+- Páginas: resposta cortada não conta como sucesso; o bloco do buzzer mostra junto quem toca e quem está sem
+  notícia; o aviso de reiniciar a portaria diz o que acontece com as portas; o passo 2 do primeiro acesso só
+  fica pronto conectado na rede salva.
 
 Achados de uma revisão da 8.0.3 (Codex, Kiro, simulador), conferidos no código:
 - Bypass desligado volta a valer na hora, também para as portas liberadas com ele: com as duas liberadas e

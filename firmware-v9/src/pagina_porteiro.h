@@ -65,7 +65,7 @@ function desenhar(e){
   const mudas=pt.portas.filter(p=>!p.comunicando).map(p=>p.nome);  // sem notícia: o buzzer dela não diz nada
   $('#blocos').innerHTML=
     bloco('Bypass',pt.bypass?'Ligado':'Desligado',pt.bypass?(pt.pelaChave?'pela chave':'pela página'):'só uma porta por vez',pt.bypass?'aviso':'ok','cadeado')+
-    bloco('Buzzer',tocando.length?'Tocando':'Desligado',tocando.length?tocando.join(' e '):mudas.length?'sem notícia da '+mudas.join(' e '):'nenhuma porta em alarme',tocando.length?'perigo':mudas.length?'aviso':'ok','sino')+
+    bloco('Buzzer',tocando.length?'Tocando':'Desligado',[tocando.join(' e '),mudas.length?'sem notícia da '+mudas.join(' e '):''].filter(Boolean).join(' · ')||'nenhuma porta em alarme',tocando.length?'perigo':mudas.length?'aviso':'ok','sino')+
     bloco('Placas',placas+' de '+e.pares.length,placas===e.pares.length?'todas comunicando':'alguma sem comunicação',placas===e.pares.length?'ok':'perigo','placa')+
     blocoWifi(e);
   pt.portas.forEach(p=>{

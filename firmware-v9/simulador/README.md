@@ -65,6 +65,7 @@ simulador a reinicia (cenários 13, 14 e 20).
 | 31 | Regra "liberar" e a placa da A cai no meio da passagem: a B espera 30 s e a portaria avisa com toques curtos |
 | 32 | Facial da A e botão B da portaria presos por mais de 10 s: as placas registram, e a volta ao normal também |
 | 33 | A portaria some da A no meio de um pedido (estado e resposta perdidos): a A decide sozinha, e a portaria não registra que ela não abriu |
+| 34 | Botão A da portaria duas vezes com as respostas da A se perdendo: a portaria não manda o segundo e segura a B sozinha |
 
 O ESP-NOW fica ligado em todos os cenários, como no firmware, com fila, atraso e perda próprios (só os
 cenários 11 e 12 desligam os dois caminhos). Um quadro de ESP-NOW acima de 250 bytes conta como falha. A troca
