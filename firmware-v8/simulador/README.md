@@ -1,0 +1,99 @@
+# Simulador
+
+Roda o **firmware real** das 3 placas no PC, numa rede simulada, sem nenhuma placa ligada. Serve
+para conferir o intertravamento depois de qualquer mudança no código.
+
+Cada placa é o código de `src/` compilado dentro de um `namespace` próprio (ver `dispositivo.inc`),
+com o hardware trocado por versões de mentira (`stubs/`): pinos, relógio, Wi-Fi, UDP e flash
+ficam nas mãos do simulador (`sim.cpp`), que aperta botões, abre portas, derruba o Wi-Fi, perde
+pacotes, reinicia placas e confere relés e buzzers.
+
+## Rodar
+
+Precisa de um `g++` no PATH (MSYS2/MinGW, ou qualquer MinGW com suporte a C++17). No Git Bash, na
+pasta `firmware-v8`:
+
+```bash
+sh simulador/rodar.sh
+```
+
+`sh simulador/rodar.sh 7 -v` roda só o cenário 7 e mostra o registro de eventos das 3 placas.
+
+O perfil de placa padrão é o da placa nova (`esp32-32e-2ch`). Para o DevKit da bancada:
+
+```bash
+PERFIL=PERFIL_ESP32_DEVKIT_4CH sh simulador/rodar.sh
+```
+
+Cada placa sai com o papel e a chave do grupo já definidos (`dev_*.cpp`), como se o primeiro acesso já
+tivesse sido feito. A NVS e a flash de cada placa ficam fora do `namespace` dela, então sobrevivem quando o
+simulador a reinicia (cenários 13, 14 e 20).
+
+## Cenários
+
+| # | O que confere |
+|---|---|
+| 0 | As placas se acham na rede e começam travadas |
+| 1 | Facial na A libera; B bloqueada com A liberada e com A aberta depois do tempo |
+| 2 | A porta trava assim que abre e fecha |
+| 3 | Alarme: buzzer na portaria depois de 60 s aberta, desliga ao fechar |
+| 4 | Botões da portaria respeitam o intertravamento |
+| 5 | Chave de bypass libera as duas |
+| 6, 7 | Facial nas duas quase ao mesmo tempo, 60 vezes, sem e com 25% de perda de pacotes |
+| 8 | Portaria desligada: as portas se respeitam sozinhas |
+| 9 | Portaria acabou de cair: nega até ela ser dada como fora |
+| 10 | Sem portaria, facial nas duas no mesmo instante: uma trava de novo em milissegundos |
+| 11, 12 | Wi-Fi caiu em todas, regras "liberar" e "bloquear" |
+| 13 | Portaria reinicia no meio do uso: logo depois de ligar ela só decide se já ouviu a outra porta, e a porta nunca decide sozinha com ela no ar |
+| 14 | Ataque: mensagem "abrir" gravada e reenviada, alterada, e depois de a porta reiniciar |
+| 15 | Porta forçada e sensor com fio rompido |
+| 16 | Wi-Fi ruim (30% de perda) no uso normal |
+| 17 | Contador `millis()` estourando (placa ligada há 49,7 dias) |
+| 18 | Sem portaria e com 25% de perda, facial nas duas quase juntos |
+| 19 | Botão da portaria contra o facial da outra porta, com 10% de perda |
+| 20 | Contas criadas e apagadas na portaria chegam às portas, inclusive a que estava fora da rede; com o admin da portaria na senha de fábrica (primeiro acesso, botão BOOT), a lista não vai |
+| 21 | Ataque: o "abrir" gravado da porta A e entregue na porta B é descartado (o destino vai na parte assinada) |
+
+A assinatura das mensagens no simulador é um hash simples (`stubs/mbedtls/md.h`), não o HMAC-SHA256
+da placa: o que se testa é que mensagem alterada ou repetida é recusada.
+
+## Ver e demonstrar as páginas sem placa
+
+```bash
+node simulador/paginas/servidor.js
+```
+
+Monta as páginas a partir dos `.h` e sobe 4 placas:
+
+| Endereço | Placa | Contas de teste |
+|---|---|---|
+| <http://localhost:8471> | portaria | `admin` / `teste123` (admin) e `joao` / `123456` (usuário) |
+| <http://localhost:8472> | porta A | as mesmas da portaria |
+| <http://localhost:8473> | porta B | as mesmas da portaria |
+| <http://localhost:8474> | placa nova, sem papel | `admin` / `interlock123`, a senha de fábrica |
+
+A placa nova mostra o primeiro acesso (troca obrigatória das senhas) e o passo a passo da configuração
+inicial. Nela dá para gerar a chave do grupo e voltar ao padrão de fábrica para ver tudo de novo; o papel
+não muda, para o primeiro acesso continuar à mão. Nas 3 placas configuradas, o papel e o padrão de fábrica
+ficam fixos.
+
+Para subir em outras portas (por exemplo, com o servidor da v7 rodando nas de cima):
+`node simulador/paginas/servidor.js 8481` sobe a portaria na 8481 e as outras nas seguintes.
+
+O servidor responde como o firmware, com as mesmas regras do intertravamento: as portas começam
+fechadas, liberam, contam o tempo, travam de novo e bloqueiam a outra enquanto isso. Valem os tempos e
+as regras salvos em Funcionamento. O que na vida real é físico fica no quadro **Simulação**, no menu
+lateral, que só existe neste servidor:
+
+| Botão | O que simula |
+|---|---|
+| Pessoa na porta | O sensor: empurrar abre a porta e fechar faz ela travar, como na placa |
+| Leitor facial | O facial da porta pedindo a abertura |
+| Placa desligada | A porta para de comunicar e a página dela para de responder |
+| Chave do bypass | A chave física na portaria |
+
+Porta aberta além do tempo do alarme liga o buzzer (para ver mais rápido, use 5 s em Funcionamento,
+na página da porta). O Registro mostra o diário como o da placa, 25 eventos por vez. Tudo fica na memória:
+reiniciar o servidor volta as portas, as contas e o diário ao começo.
+
+`node simulador/paginas/montar.js` só monta as páginas e confere o JavaScript.

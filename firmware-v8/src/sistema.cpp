@@ -1,0 +1,229 @@
+#include "sistema.h"
+#include <Arduino.h>
+#include <esp_attr.h>
+#include <esp_ota_ops.h>
+#include <esp_task_wdt.h>
+#include "config.h"
+#include "configuracao.h"
+#include "contas.h"
+#include "entradas.h"
+#include "json.h"
+#include "logica.h"
+#include "rede_wifi.h"
+#include "registro.h"
+
+// O Arduino confirma sozinho o firmware novo no boot, a não ser que esta função diga que a
+// confirmação fica para depois. Fica: só confirma com a placa estável (atualizarSistema).
+bool verifyRollbackLater() { return true; }
+
+namespace {
+
+// Sobrevive a reinícios (não a desligar da energia): conta os boots seguidos por falha.
+constexpr uint32_t MAGIC_RTC = 0x49544C38;  // "ITL8"
+RTC_NOINIT_ATTR uint32_t rtcMagic;
+RTC_NOINIT_ATTR uint32_t rtcBoots;
+constexpr unsigned long CONFIRMAR_ATE_MS = 300000;
+constexpr unsigned long ESPERA_REINICIO_MAX_MS = 120000;
+
+Saida led(PINO_LED, LED_ATIVO_EM);
+Entrada botaoBoot(PINO_BOOT, LOW, DEBOUNCE_MS);
+bool redeRestaurada = false;
+bool reiniciar = false;
+unsigned long reiniciarPedidoEm = 0;
+bool avisouEsperaReinicio = false;
+bool jaIniciou = false;
+bool seguro = false;
+uint32_t bootsSeguidos = 0;
+bool estavel = false;
+bool firmwarePendente = false;
+unsigned long ultimoDiagnostico = 0;
+bool memoriaBaixa = false;
+unsigned long memoriaBaixaDesde = 0;
+
+bool resetPorFalha(esp_reset_reason_t r) {
+  switch (r) {
+    case ESP_RST_PANIC:
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT:
+    case ESP_RST_BROWNOUT:
+    case ESP_RST_UNKNOWN: return true;
+    default: return false;
+  }
+}
+
+void conferirFirmwareNovo() {
+  const esp_partition_t* rodando = esp_ota_get_running_partition();
+  esp_ota_img_states_t estado;
+  firmwarePendente = rodando && esp_ota_get_state_partition(rodando, &estado) == ESP_OK &&
+                     estado == ESP_OTA_IMG_PENDING_VERIFY;
+}
+
+void ficouEstavel(unsigned long agora) {
+  estavel = true;
+  rtcBoots = 0;  // o próximo reinício começa a contar do zero; bootsSeguidos fica para a página
+  if (firmwarePendente && (wifiConectado() || redePropriaLigada())) {
+    if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
+      firmwarePendente = false;
+      registrar("Firmware %s confirmado: ficou %lu s estável com a rede no ar", FW_VERSAO, agora / 1000);
+    }
+  }
+}
+
+void supervisionarMemoria(unsigned long agora) {
+  uint32_t maior = ESP.getMaxAllocHeap();
+  if (agora - ultimoDiagnostico >= DIAGNOSTICO_MS || ultimoDiagnostico == 0) {
+    ultimoDiagnostico = agora;
+    Serial.printf("[memória] livre %u, mínimo %u, maior bloco %u, ligada há %lu s\n",
+                  static_cast<unsigned>(ESP.getFreeHeap()), static_cast<unsigned>(ESP.getMinFreeHeap()),
+                  static_cast<unsigned>(maior), agora / 1000);
+  }
+  if (maior >= MAIOR_BLOCO_MIN) {
+    memoriaBaixa = false;
+    return;
+  }
+  if (!memoriaBaixa) {
+    memoriaBaixa = true;
+    memoriaBaixaDesde = agora;
+    registrar("Memória fragmentada: maior bloco livre %u bytes", static_cast<unsigned>(maior));
+  }
+  // Reinicia de forma controlada, mas nunca no meio de uma liberação ou com buzzer tocando.
+  if (agora - memoriaBaixaDesde >= MEMORIA_BAIXA_MS && !saidaAcionada()) {
+    agendarReinicio("memória fragmentada por muito tempo");
+  }
+}
+
+}  // namespace
+
+void iniciarSistema() {
+  esp_reset_reason_t motivo = esp_reset_reason();
+  if (rtcMagic != MAGIC_RTC || motivo == ESP_RST_POWERON) {
+    rtcMagic = MAGIC_RTC;
+    rtcBoots = 0;
+  }
+  if (resetPorFalha(motivo)) rtcBoots++;
+  bootsSeguidos = rtcBoots;
+  seguro = bootsSeguidos >= BOOTS_PARA_MODO_SEGURO;
+  if (seguro) {
+    registrar("MODO SEGURO: %u reinícios seguidos por falha. Comunicação entre as placas desligada; "
+              "a página e o OTA continuam no ar",
+              static_cast<unsigned>(bootsSeguidos));
+  }
+  conferirFirmwareNovo();
+  if (firmwarePendente) registrar("Firmware novo: será confirmado depois de %u s estável", ESTAVEL_MS / 1000);
+
+  led.iniciar();
+  botaoBoot.iniciar();
+  // Se o programa travar por WATCHDOG_S segundos, a placa reinicia (e, reiniciando, o relé
+  // desliga e a porta trava). O loop avisa o watchdog a cada volta.
+  esp_task_wdt_config_t cfg = {};
+  cfg.timeout_ms = WATCHDOG_S * 1000;
+  cfg.idle_core_mask = 0;
+  cfg.trigger_panic = true;
+  esp_task_wdt_reconfigure(&cfg);
+  enableLoopWDT();
+}
+
+void atualizarSistema(unsigned long agora) {
+  if (!jaIniciou && agora >= INICIANDO_MS) jaIniciou = true;
+  if (!estavel && agora >= ESTAVEL_MS) ficouEstavel(agora);
+  if (estavel && firmwarePendente && (wifiConectado() || redePropriaLigada())) ficouEstavel(agora);
+  // Como no reinício agendado: com a porta liberada, espera ela travar, no máximo ESPERA_REINICIO_MAX_MS.
+  if (firmwarePendente && agora >= CONFIRMAR_ATE_MS && !reiniciar &&
+      (!portaLiberada() || agora >= CONFIRMAR_ATE_MS + ESPERA_REINICIO_MAX_MS)) {
+    registrar("Firmware novo não confirmou a rede em %lu s: voltando para o anterior", CONFIRMAR_ATE_MS / 1000);
+    colocarEmEstadoSeguro();
+    esp_ota_mark_app_invalid_rollback_and_reboot();
+  }
+  supervisionarMemoria(agora);
+
+  // Botão BOOT: segurar 10 s (até o LED piscar bem rápido) e soltar restaura a rede de fábrica,
+  // a senha de fábrica do admin e a da rede própria (o primeiro acesso volta a pedir a troca).
+  // O papel da placa, a chave do grupo e as outras contas continuam.
+  // Só vale ao soltar, e não se ficar mais de 30 s apertado: em algumas placas o monitor serial
+  // consegue segurar o GPIO0 em LOW pelo circuito de gravação automática.
+  unsigned long apertadoHa = agora - botaoBoot.mudouEm();
+  if (botaoBoot.atualizar(agora)) {
+    if (botaoBoot.ativa()) {
+      registrar("Botão BOOT apertado: segure 10 s, até o LED piscar rápido, e solte para restaurar a rede");
+    } else if (!redeRestaurada && apertadoHa >= RESTAURAR_REDE_MS && apertadoHa <= 3 * RESTAURAR_REDE_MS) {
+      redeRestaurada = true;
+      restaurarRedeDeFabrica();
+      restaurarSenhaAdmin();
+      registrar("Botão BOOT: rede de fábrica, senha de fábrica do admin e da rede própria restauradas");
+      agendarReinicio("rede restaurada pelo botão BOOT");
+    }
+  }
+  apertadoHa = agora - botaoBoot.mudouEm();
+  bool bootPronto = botaoBoot.ativa() && apertadoHa >= RESTAURAR_REDE_MS && apertadoHa <= 3 * RESTAURAR_REDE_MS;
+
+  // LED: aceso = Wi-Fi conectado; piscando devagar = sem Wi-Fi; rápido = rede própria ligada.
+  // Modo seguro: duas piscadas curtas a cada segundo.
+  bool aceso;
+  if (bootPronto) {
+    aceso = (agora / 60) % 2;
+  } else if (seguro) {
+    unsigned long fase = agora % 1000;
+    aceso = fase < 100 || (fase >= 200 && fase < 300);
+  } else if (wifiConectado()) {
+    aceso = true;
+  } else {
+    aceso = (agora / (redePropriaLigada() ? 150 : 500)) % 2;
+  }
+  led.ligar(aceso);
+
+  if (reiniciar && agora - reiniciarPedidoEm >= 1500) {
+    // Conferido na hora de reiniciar, não só ao agendar: a porta pode ter sido liberada no meio.
+    if (portaLiberada() && agora - reiniciarPedidoEm < ESPERA_REINICIO_MAX_MS) {
+      if (!avisouEsperaReinicio) registrar("Reinício esperando a porta travar");
+      avisouEsperaReinicio = true;
+    } else {
+      colocarEmEstadoSeguro();
+      Serial.flush();
+      ESP.restart();
+    }
+  }
+}
+
+void agendarReinicio(const char* motivo) {
+  if (reiniciar) return;
+  registrar("Reiniciando: %s", motivo);
+  reiniciar = true;
+  reiniciarPedidoEm = millis();
+}
+
+const char* motivoDoReinicio() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "ligou na energia";
+    case ESP_RST_EXT: return "botão EN/RST";
+    case ESP_RST_SW: return "reiniciada pelo programa (página, rede nova ou firmware novo)";
+    case ESP_RST_PANIC: return "erro no programa (exceção)";
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT: return "travou (watchdog)";
+    case ESP_RST_BROWNOUT: return "queda de tensão na alimentação (brownout): confira a fonte";
+    case ESP_RST_DEEPSLEEP: return "saiu do modo de economia";
+    default: return "desconhecido";
+  }
+}
+
+bool iniciando() { return !jaIniciou && millis() < INICIANDO_MS; }
+bool modoSeguro() { return seguro; }
+bool firmwareAguardandoConfirmacao() { return firmwarePendente; }
+
+void sairDoModoSeguro() {
+  rtcBoots = 0;
+  agendarReinicio("saindo do modo seguro pela página");
+}
+
+void sistemaJson(JsonEscritor& j) {
+  j.abrirObjeto("sistema");
+  j.logico("modoSeguro", seguro);
+  j.numeroU("bootsSeguidos", bootsSeguidos);
+  j.logico("estavel", estavel);
+  j.logico("firmwarePendente", firmwarePendente);
+  j.numeroU("heapLivre", ESP.getFreeHeap());
+  j.numeroU("heapMinimo", ESP.getMinFreeHeap());
+  j.numeroU("maiorBloco", ESP.getMaxAllocHeap());
+  j.fecharObjeto();
+}

@@ -1,0 +1,2 @@
+# Os scripts de shell rodam no Git Bash, e com CRLF o bash quebra ("$'\r': command not found").
+*.sh text eol=lf

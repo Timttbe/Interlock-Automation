@@ -1,0 +1,287 @@
+# Interlock Automation v8
+
+Firmware das 3 placas ESP32 do intertravamento de duas portas (portaria, porta A e porta B), refeito
+seguindo o guia de padrões para projetos ESP32 (`PADROES-PROJETOS-ESP32.md`). A v7 continua na raiz
+do repositório. Esta pasta é independente dela.
+
+O funcionamento das portas é o mesmo da v7 (ver o README da raiz, "System architecture"): a portaria
+decide quem abre, as portas conferem uma à outra, e sem notícia da outra porta vale a regra salva em
+Funcionamento (liberar ou bloquear).
+
+## O que mudou da v7
+
+- **Um firmware por modelo de placa, não por papel.** O papel (portaria, porta A ou porta B) é escolhido
+  na página, no primeiro acesso, e fica na NVS. São dois modelos: `esp32-32e-2ch`, a placa de 2 relés com
+  fonte de 90-250 V AC, e `esp32-devkit-4ch`, a bancada da v7. Pinos e níveis ficam só no perfil da placa.
+- **Nenhum segredo no código.** Sai o `include/segredos.h`. A placa vem com a senha de fábrica
+  `interlock123`, e o primeiro acesso obriga a trocar a senha do admin e a da rede própria. A chave do
+  grupo, que assina as mensagens entre as placas, é posta em cada placa pela página e nunca mais sai: a
+  página mostra só uma impressão de 4 caracteres, para conferir que as 3 placas têm a mesma.
+- **Partições próprias:** dois slots de 1,875 MiB para o OTA, com volta automática ao firmware anterior se o
+  novo não ficar estável, e 128 KiB para o diário de eventos.
+- **Diário na flash:** os eventos mais recentes (de 992 a 1024, conforme o ponto da rotação) continuam lá
+  depois de reiniciar ou faltar energia. A página mostra 25 por vez.
+- **Configuração na NVS com magic, versão e CRC.** Um registro estragado volta ao padrão de fábrica daquele
+  grupo, e isso fica no diário. As contas são a exceção: ver "Quando algo dá errado". Toda mudança de configuração fica no diário com quem mudou, o valor de
+  antes e o novo.
+- **Recuperação:** watchdog de 15 s, modo seguro depois de 4 reinícios seguidos por falha, reinício
+  controlado com a memória fragmentada e botão BOOT para restaurar a rede e a senha.
+- **Firmware conferido:** a placa recusa firmware de outro modelo de placa e não aceita atualização com uma
+  porta liberada, aberta ou em alarme.
+- **Cada build gera** `firmware.bin`, `firmware.factory.bin` e `release.txt`, com tamanho, folga e SHA-256.
+- **Testes no PC** das regras do intertravamento, dos registros da NVS e do diário. O simulador roda o
+  firmware das 3 placas com os dois perfis.
+
+## Gravar pela primeira vez
+
+Placa nova ou vinda da v7: grave pelo cabo e apague a flash antes. A tabela de partições mudou, e o OTA
+não muda partições.
+
+```powershell
+pio run -e esp32-32e-2ch -t erase
+```
+
+```powershell
+pio run -e esp32-32e-2ch -t upload
+```
+
+No DevKit da bancada, o ambiente é `esp32-devkit-4ch` (a porta COM11 está no `platformio.ini`). Se o
+Windows bloquear o `pio.exe`, use o Python do PlatformIO:
+
+```powershell
+& "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" -m platformio run -e esp32-32e-2ch -t upload
+```
+
+Sem o PlatformIO, grave o `firmware.factory.bin` no endereço `0x0` com o esptool ou a Flash Download
+Tool da Espressif, depois de apagar a flash.
+
+## Primeiro acesso
+
+Em cada uma das 3 placas:
+
+1. Ligue a placa. Sem Wi-Fi configurado, ela liga a rede própria `Interlock-XXXX` (XXXX é o fim do MAC,
+   para diferenciar as placas), com a senha `interlock123`.
+2. Conecte o celular ou o notebook nessa rede e abra <http://192.168.4.1>.
+3. Entre com `admin` / `interlock123`. A página pede duas senhas novas: a da página (6 a 63 caracteres) e
+   a da rede própria (8 a 63, sem acento). Nenhuma pode ser a de fábrica. Até trocar, a placa não aceita
+   mais nada.
+4. Siga o passo a passo da "Configuração inicial":
+   1. **Chave do grupo** (em Sistema). Na primeira placa, clique em "Gerar uma chave", copie e guarde a
+      chave antes de salvar: ela não aparece de novo. Nas outras duas, cole a mesma chave. A impressão de
+      4 caracteres tem que ser igual nas 3.
+   2. **Wi-Fi do prédio** (em Rede). Com IP fixo, fica fácil achar a página depois. As 3 placas precisam
+      do mesmo grupo: deixe 1, a não ser que haja mais de um intertravamento na mesma rede.
+   3. **Papel da placa** (em Sistema), por último: Portaria, Porta A ou Porta B. A placa reinicia já com a
+      página do papel, e a rede própria passa a se chamar `Interlock-Portaria`, `Interlock-PortaA` ou
+      `Interlock-PortaB`.
+5. Crie as contas na página da portaria. As portas recebem a lista sozinhas, e a partir daí as senhas das
+   portas são as da portaria.
+
+Sem papel ou sem chave, a placa não conversa com as outras.
+
+Faça o primeiro acesso logo depois de ligar a placa: enquanto a senha for a de fábrica, qualquer pessoa
+perto dela pode entrar na rede própria e fazer o primeiro acesso antes.
+
+## LED e botão BOOT
+
+| LED | Quer dizer |
+|---|---|
+| aceso | Wi-Fi conectado |
+| piscando devagar | sem Wi-Fi |
+| piscando rápido | rede própria ligada |
+| duas piscadas curtas por segundo | modo seguro |
+| piscando muito rápido | BOOT apertado há 10 s: pode soltar |
+
+Na placa `esp32-32e-2ch` o LED ainda não foi encontrado (ver o [documento da placa](docs/hardware/esp32-32e-2ch.md)).
+
+**Botão BOOT:** segure de 10 a 30 s e solte. Volta a rede de fábrica, a senha de fábrica do admin e a da
+rede própria, e o primeiro acesso pede de novo a troca. O papel, a chave do grupo, as outras contas e o
+diário continuam. Mais de 30 s apertado não faz nada: em algumas placas o monitor serial segura o GPIO0.
+
+**Padrão de fábrica completo:** em Sistema > Manutenção. Apaga papel, Wi-Fi, senhas, chave do grupo e
+contas. O diário continua.
+
+## Quando algo dá errado
+
+| Situação | O que acontece |
+|---|---|
+| Programa travado por 15 s | O watchdog reinicia a placa. Reiniciando, o relé desliga e a porta trava |
+| 4 reinícios seguidos por falha (erro no programa, watchdog ou queda de tensão) | Modo seguro: a placa não conversa com as outras, que a veem como sem comunicação e seguem a regra de Funcionamento. A página e o OTA continuam no ar. Sai pela página (Sistema) ou desligando da energia |
+| Firmware novo instável | Ele só é confirmado depois de 60 s ligado e com a rede no ar. Se a placa reiniciar antes disso, o bootloader volta ao anterior. Se em 5 min não houver rede, o próprio firmware volta |
+| Memória fragmentada (maior bloco livre abaixo de 8 KiB por 1 min) | Reinício controlado, nunca com porta liberada ou buzzer tocando |
+| Queda de tensão (brownout) | A placa reinicia, e o motivo aparece em Sistema e no diário. Confira a fonte |
+| Registro da NVS estragado | Aquele grupo (rede, funcionamento, papel ou segredos) volta ao padrão de fábrica, e o diário registra |
+| Lista de contas estragada | Não volta para a senha de fábrica, porque qualquer um na rede faria o primeiro acesso. A página fica bloqueada até alguém segurar o BOOT na placa. Na porta, a próxima cópia da portaria resolve sozinha |
+| Reinício pedido (página, rede nova, firmware novo, memória) com a porta liberada | Espera a porta travar, no máximo 2 min: o reinício não trava a porta no meio de uma passagem |
+| Portaria acabou de ligar | Ela só decide depois de ouvir a outra porta. Antes disso a porta nega, e a pessoa tenta de novo. Com a portaria no ar, a porta nunca decide sozinha |
+
+## Atualização pela rede (OTA)
+
+- **Pela página:** em Sistema > Firmware, escolha o `firmware.bin` e envie.
+- **Pelo PlatformIO:** ambiente `esp32-32e-2ch-ota` (ou `esp32-devkit-4ch-ota`). Troque o `upload_port`
+  pelo IP da placa e crie a variável de ambiente `INTERLOCK_SENHA` com a senha do admin.
+
+A placa recusa o firmware de outro modelo de placa (cada firmware leva a marca do perfil) e a atualização
+com uma porta liberada, aberta ou em alarme. Mudou a tabela de partições? Então só pelo cabo, com erase.
+
+## Arquivos de cada build
+
+Ficam em `%USERPROFILE%\.pio-build\interlock-v8\<ambiente>\`, fora do projeto: o linker não consegue gravar
+o `firmware.map` num caminho com acento, como "Códigos". Os outros projetos da Wires fazem igual.
+
+| Arquivo | Para quê |
+|---|---|
+| `firmware.bin` | atualização pela rede |
+| `firmware.factory.bin` | primeira gravação, no endereço `0x0` (bootloader, partições e firmware) |
+| `release.txt` | versão, carimbo, tamanho, uso do slot e SHA-256 |
+
+Na 8.0.0, o `firmware.bin` tem 1.080.128 bytes, 54,9% do slot de 1920 KiB. Acima de 90%, o build avisa.
+
+## Testes
+
+```powershell
+pio test -e testes_pc
+```
+
+São 49 testes no PC: as regras do intertravamento e a anti-repetição das mensagens (27, inclusive a sessão
+velha que já saiu da lista das antigas), os registros da NVS (9: CRC, magic, versão e tamanho errados, bit
+trocado, bloco cortado, sem espaço) e o diário (13: volta na partição, setor apagado, gravação interrompida,
+registro estragado, texto comprido, falha da flash, gravação que falha no meio).
+Precisa de gcc e g++ no PATH (MSYS2/MinGW). O ambiente liga tudo estático (`scripts/testes_pc.py`) para
+não depender das DLLs do compilador.
+
+O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 22 cenários, e serve as
+páginas para ver sem placa nenhuma.
+
+Antes de gravar nas placas: compile os dois ambientes, rode os testes, rode o simulador com os dois perfis
+e confira `git diff --check`.
+
+## Checklist de bancada
+
+O que o PC não prova. Nenhum item foi testado com a v8 ainda. O que cada placa já validou em outros
+projetos está no documento dela: [esp32-32e-2ch](docs/hardware/esp32-32e-2ch.md) e
+[esp32-devkit-4ch](docs/hardware/esp32-devkit-4ch.md).
+
+- [ ] **Saídas no boot:** com uma lâmpada no contato do relé, ligar a placa, apertar EN, restaurar pelo BOOT e
+      atualizar pela rede. O relé não pode dar pulso, e a porta fica travada o tempo todo.
+- [ ] **Polaridade:** em repouso, o eletroímã fica energizado e a sinaleira apagada. Na portaria, os buzzers
+      ficam calados.
+- [ ] **Queda de energia:** desligar e religar no meio de uma liberação. A porta volta travada, com o papel, o
+      Wi-Fi e as contas.
+- [ ] **Entradas com o fio real:** sensor (porta fechada = fechado; fio cortado = aberta), facial, botão e chave
+      do bypass, com o comprimento de cabo da obra.
+- [ ] **Brownout:** os dois relés ligando juntos com a fonte da obra, sem "queda de tensão" no último reinício.
+- [ ] **Wi-Fi:** sinal na página com a placa dentro da caixa, no lugar da instalação.
+- [ ] **Intertravamento com as 3 placas e o roteador da obra:** facial nas duas portas ao mesmo tempo; roteador
+      desligado com cada regra (liberar e bloquear); portaria desligada.
+- [ ] **OTA:** pela página e pelo ambiente `*-ota`; firmware de outro modelo é recusado. Com a porta liberada
+      no fim do envio, a placa só reinicia depois que ela travar.
+- [ ] **Rollback:** um firmware que trava de propósito volta sozinho para o anterior.
+- [ ] **Modo seguro:** 4 reinícios seguidos por falha levam a ele, e ele sai pela página.
+- [ ] **Botão BOOT:** 10 s restaura a rede e a senha; menos de 10 s ou mais de 30 s não faz nada.
+- [ ] **Consumo:** corrente em repouso, com Wi-Fi e com os relés ligados, para dimensionar a fonte.
+
+## Decisões do guia
+
+| Seção do guia | Como ficou |
+|---|---|
+| Perguntas obrigatórias | OTA sim, com o cabo de reserva; flash de 4 MB; logs persistentes sim |
+| Partições | [`config/particoes-4mb-ota.csv`](config/particoes-4mb-ota.csv): NVS de 20 KiB, dois slots de 1,875 MiB e `logs` de 128 KiB. Sem SPIFFS, LittleFS, FATFS, coredump ou factory |
+| Logs | `diario.cpp`: partição crua, 1024 registros de 128 bytes, 32 por setor, com sequência, número do boot, hora e CRC. Grava em rotação e apaga o setor antes de entrar nele, então ficam de 992 a 1024 eventos. Registro com CRC errado é ignorado, e a gravação que falha no meio pula aquele lugar. Repetições seguidas viram um registro só, com a contagem. Nenhum segredo no texto |
+| NVS | `registro_nvs.cpp`: cada grupo (rede, funcionamento, papel, segredos, contas) é um registro com magic, versão, tamanho e CRC. Só grava quando muda. Valores da página e da NVS conferidos contra faixa e tamanho |
+| Memória | Memória livre, mínima e maior bloco no monitor serial a cada 10 min e na página; reinício controlado com a memória fragmentada |
+| Build | `-Wall -Wextra` sem avisos; `release.txt` a cada build; aviso acima de 90% do slot |
+| OTA | Rollback do bootloader; o firmware novo se confirma só estável e com rede; marca do perfil no arquivo; nada de atualização com porta liberada, aberta ou em alarme, e o reinício do firmware novo espera a porta travar |
+| Saídas | O nível de desligado vai para o pino com `gpio_set_level` antes do `pinMode` (`Saida::iniciar`; o `digitalWrite` do Arduino 3.x não escreve num pino antes do `pinMode`); antes de reiniciar, tudo desliga (`colocarEmEstadoSeguro`); no DevKit, as saídas só existem depois de ler o papel |
+| Observabilidade | Cada boot registra versão, carimbo, perfil, número do boot, motivo do reinício e MAC. A página mostra tudo em Sistema |
+| Estabilidade | Watchdog de 15 s, brownout ligado, modo seguro, botão BOOT e padrão de fábrica pela página |
+| Segurança | Ver abaixo |
+| Concorrência | Tudo roda no `loop()`, numa tarefa só, sem interrupções. Nada é compartilhado entre tarefas |
+| Relógio | Tempos pelo `millis()`, sempre comparando diferenças (seguro contra o estouro aos 49,7 dias; cenário 17 do simulador). Hora real por NTP só para o diário; sem NTP, o diário marca o tempo desde o boot |
+| Testes | A lógica sem hardware (`intertravamento`, `sessao`, `diario`, `registro_nvs`, `crc32`) é testada no PC; o simulador roda o resto; o checklist de bancada está acima |
+| Perfis | `config/boards/<perfil>/perfil.h`, `static_assert` no `config.h` contra pino proibido ou repetido, um documento por placa em `docs/hardware/` e um `main.cpp` só |
+| Versão | `FW_VERSAO` no `platformio.ini`; carimbo do build (`scripts/carimbo.py`) na página e no diário |
+| Configuração | Pinos e níveis no perfil; limites e tempos internos no `config.h`; o que muda em campo (papel, Wi-Fi, tempos, contas) na NVS pela página; segredos só na NVS |
+
+**Segurança.** As senhas das contas ficam na NVS como PBKDF2-SHA256 com sal. O login trava 30 s para o IP
+que errou a senha 5 vezes em 1 minuto (20 erros de vários IPs travam para todos). A sessão expira depois
+de 12 h sem uso e acaba quando a senha da conta muda; cada conta tem no máximo 3 sessões. As mensagens
+entre as placas são assinadas com HMAC-SHA256 e a chave do grupo. A proteção contra mensagem repetida usa
+sessão, sequência e um desafio que muda a cada sessão nova aceita. O destino vai dentro da parte assinada:
+um "abrir" para uma porta nunca é aceito pela outra. A senha de fábrica é a mesma em todas as placas e está
+neste README, mas não serve para nada além do primeiro acesso, que obriga a trocar. Com o admin da portaria
+na senha de fábrica, a lista de contas não vai para as portas.
+
+**Limites conhecidos.** Ficam como estão até haver decisão:
+
+- A página e o OTA usam HTTP sem criptografia. Quem estiver na rede do prédio e conseguir escutar o tráfego
+  vê senha e cookie. Por isso, as placas devem ficar numa rede só delas.
+- A regra "sem comunicação" vale por placa, e o padrão é liberar. O intertravamento só é garantido sem
+  rede com "Bloquear" nas duas portas e na portaria. Em modo seguro, a placa não avisa o próprio estado
+  às outras.
+- Sem a portaria, as duas portas decidem cada uma por si. Dois pedidos no mesmo instante podem liberar as
+  duas, e uma delas trava de novo em milissegundos (cenários 10 e 18 do simulador). Se a porta já tiver
+  sido aberta, ela fica como está.
+- A notícia de uma porta vale por 5 s. Se um aviso de "abri" se perder no Wi-Fi, a outra porta pode ser
+  liberada com base num estado de até 5 s atrás.
+- O firmware novo se confirma com 60 s estável e com a rede no ar (Wi-Fi ou rede própria). Um defeito que
+  só quebre a comunicação entre as placas não volta sozinho, mas a página e o OTA continuam no ar para
+  corrigir.
+- Duas placas com o mesmo papel só geram um aviso (página e diário). O sistema não para por isso.
+
+**Secure Boot e criptografia da flash: não ligados na v8.** Os dois queimam eFuses de forma irreversível e
+exigem guardar as chaves de assinatura: perdida a chave, a placa não aceita mais firmware nenhum. O risco
+que fica: quem abrir a caixa e ligar um cabo na serial consegue ler a NVS (Wi-Fi, senha da rede própria e
+chave do grupo) e gravar outro firmware. Com a caixa aberta, porém, já dá para soltar o eletroímã direto.
+Mantenha as placas em caixa fechada e reavalie antes de uma produção em série.
+
+### Itens do guia não aplicados
+
+| Item | Motivo |
+|---|---|
+| Bluetooth desligado no sdkconfig | Mudar o `custom_sdkconfig` recompila as bibliotecas do framework (uns 15 min) e as deixa diferentes das do nexus-alarm-node, que usa a mesma plataforma. O firmware não chama nada de Bluetooth (o código não entra no binário), e o Arduino devolve a memória do controlador no boot |
+| Secure Boot e criptografia da flash | Ver acima |
+| Uma pasta em `lib/` por responsabilidade | O firmware é pequeno: cada responsabilidade é um par `.cpp`/`.h` em `src/`, com a lista no começo do `main.cpp` |
+| `config/environments/` | Os 4 ambientes (2 placas, cabo e rede) cabem no `platformio.ini` |
+| Testes com 1, 2, 4 e 32 canais | O número de saídas é fixo em cada papel. Os dois perfis passam pelo simulador |
+| Energia e térmica | A placa fica na tomada e sempre conectada; o guia manda não gastar tempo aqui. CPU em 240 MHz, sem sleep |
+
+## Compatibilidade
+
+| Versão | NVS | Partições |
+|---|---|---|
+| 8.0.0 | Formato novo (registros com magic, versão 1 e CRC). Nada da v7 é aproveitado | Mudaram: grave pelo cabo, com erase |
+
+Mudou o formato de um registro gravado? Suba a versão dele (`VERSAO_*` em `configuracao.cpp` e
+`contas.cpp`) e anote aqui. Ainda não há placas da v8 em campo, então não há migração: a placa volta ao
+padrão daquele grupo. Mudou a tabela de partições? Suba o MAJOR e anote que é pelo cabo.
+
+## Changelog
+
+### 8.0.0 (2026-12-09)
+
+- O mesmo firmware serve para as 3 placas do mesmo modelo; o papel é escolhido na página.
+- Primeiro acesso obriga a trocar a senha de fábrica do admin e a da rede própria.
+- A chave do grupo é posta pela página, em cada placa, e nunca aparece de novo.
+- Diário de eventos na flash: os eventos mais recentes (até 1024) continuam depois de faltar energia.
+- Toda mudança de configuração fica no diário com quem mudou, o valor de antes e o novo.
+- Firmware novo volta sozinho ao anterior se não ficar estável, e o reinício dele espera a porta travar.
+- Mensagens entre as placas com o destino dentro da parte assinada e com um desafio contra repetição.
+- Login travado por IP; a sessão acaba quando a senha da conta muda.
+- Modo seguro depois de 4 reinícios seguidos por falha.
+- A placa recusa firmware de outro modelo de placa.
+- Suporte à placa de 2 relés com fonte de 90-250 V AC.
+
+## Estrutura
+
+```text
+config/boards/<perfil>/perfil.h   pinos e níveis de cada modelo de placa
+config/particoes-4mb-ota.csv      tabela de partições
+include/config.h                  limites e tempos do firmware, conferência do perfil
+src/                              o firmware (lista dos módulos no começo do main.cpp)
+scripts/                          carimbo do build, páginas comprimidas, release.txt, link dos testes
+test/                             testes no PC (pio test -e testes_pc)
+simulador/                        as 3 placas no PC e o servidor das páginas
+docs/hardware/                    um documento por placa
+ferramentas/                      geração da logo das páginas
+```

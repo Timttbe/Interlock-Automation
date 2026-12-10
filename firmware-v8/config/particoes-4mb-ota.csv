@@ -1,0 +1,21 @@
+# Partições do Interlock v8, flash de 4 MB, com atualização pela rede (OTA).
+# Mudar esta tabela exige gravar pelo cabo USB: o OTA troca só o firmware.
+#
+# nvs      20 KiB  configuração (rede, funcionamento, papel da placa, senha da rede própria,
+#                  chave do grupo) e contas. Registros pequenos com magic, versão e CRC.
+# otadata   8 KiB  qual dos dois slots está valendo, e o estado do firmware novo (rollback).
+# app0     1,875 MiB  firmware em uso (ou o que vai receber o próximo OTA).
+# app1     1,875 MiB  o outro slot. O firmware nunca pode passar desse tamanho (o release.txt
+#                  de cada build mostra a folga; acima de 90% é hora de decidir o que tirar).
+# logs     128 KiB  diário de eventos (diario.cpp): partição crua, subtipo livre 0x40, sem
+#                  sistema de arquivos. 1024 registros de 128 bytes, em rotação.
+#
+# Sem SPIFFS/LittleFS/FATFS (o firmware não grava arquivos), sem coredump (ninguém lê) e sem
+# factory (com dois slots de OTA ela seria redundante).
+#
+# Name,   Type, SubType, Offset,   Size,
+nvs,      data, nvs,     0x9000,   0x5000,
+otadata,  data, ota,     0xe000,   0x2000,
+app0,     app,  ota_0,   0x10000,  0x1E0000,
+app1,     app,  ota_1,   0x1F0000, 0x1E0000,
+logs,     data, 0x40,    0x3D0000, 0x20000,
