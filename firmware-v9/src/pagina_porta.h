@@ -61,7 +61,8 @@ function desenhar(e){
   if(!opPreenchido||(!opSujo&&tempos!==opVisto)){
     const f=$('#formOp');
     f.tempoAbertura.value=p.cfg.tempoAbertura;f.tempoAlarme.value=p.cfg.tempoAlarme;
-    opPreenchido=true;opVisto=tempos}
+    opPreenchido=true}
+  opVisto=tempos;  // mesmo com o formulário mexido: o aviso compara com o valor atual da placa
   const c=e.contas;
   $('#contasInfo').innerHTML=linha('Cópia da portaria',c.total+' conta(s) · '+
     (c.atualizada?pill('atualizada','ok'):c.portariaConhecida?pill('atualizando...','aviso'):pill('portaria sem comunicação','perigo')))+

@@ -746,7 +746,7 @@ $('#btnMaisRegistro').onclick=()=>carregarHistorico(true);
 
 // Formulário "Funcionamento" (cada página preenche os campos dela em desenhar()). A página da
 // placa sem papel não tem.
-// opVisto: o valor da placa quando o formulário foi preenchido; se ele mudar (outra sessão), preenche de novo,
+// opVisto: o último valor visto na placa; se ele mudar (outra sessão), preenche de novo,
 // a não ser que a pessoa já tenha mexido nele (opSujo): aí vale o que ela salvar.
 let opPreenchido=false,opVisto='',opSujo=false;
 if($('#formOp')){

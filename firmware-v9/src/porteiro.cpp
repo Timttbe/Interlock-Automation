@@ -58,6 +58,7 @@ Saida& buzzer(uint8_t i) { return i == 0 ? buzzerA : buzzerB; }
 void marcarEmLiberacao(Papel porta, uint32_t id, unsigned long agora) {
   PortaNaPortaria& p = portas[idx(porta)];
   p.emLiberacao = true;
+  p.liberacaoIncerta = false;
   p.reservaId = id;
   p.reservaRef = ultimoSeqDe(porta);
   p.reservaEm = agora;
@@ -119,6 +120,7 @@ void tratarEstadoPorta(uint8_t i, const char* dados, unsigned long agora) {
   }
 
   p.noticia.chegou(agora);
+  p.liberacaoIncerta = false;
   p.liberada = liberada;
   p.aberta = campoLogico(dados, "abe");
   p.alarme = alarme;
@@ -192,8 +194,11 @@ VisaoPorta visaoDaPorta(Papel porta, unsigned long agora) {
   v.comunicando = p.noticia.recente(agora);
   v.liberada = p.liberada;
   v.aberta = p.aberta;
-  v.ocupadaHaPouco = !v.comunicando && p.noticia.recebida && (p.aberta || p.liberada) &&
-                     agora - p.noticia.em < SEM_COMUNICACAO_MS + SEGURAR_OCUPADA_MS;
+  // Sumida aberta ou liberada, com um "abrir" sem resposta, ou sem notícia desde que a portaria ligou:
+  // ocupada por 35 s.
+  const unsigned long segurar = SEM_COMUNICACAO_MS + SEGURAR_OCUPADA_MS;
+  bool ocupada = p.noticia.recebida ? (p.aberta || p.liberada) && agora - p.noticia.em < segurar : agora < segurar;
+  v.ocupadaHaPouco = !v.comunicando && (ocupada || (p.liberacaoIncerta && agora - p.reservaEm < segurar));
   return v;
 }
 
@@ -281,6 +286,7 @@ void atualizar(unsigned long agora) {
     // ter chegado sem os estados), quem decide é a regra "sem comunicação".
     if (p.emLiberacao && !visaoDaPorta(p.papel, agora).comunicando && agora - p.reservaEm >= PRAZO_LIBERACAO_MS) {
       p.emLiberacao = false;
+      p.liberacaoIncerta = true;
     }
 
     // Porta que some aberta ou tocando (placa sem energia, rádio cortado): o silêncio não quer dizer que

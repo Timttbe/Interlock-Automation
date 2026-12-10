@@ -81,7 +81,8 @@ function desenhar(e){
   $('#entradas').innerHTML=listaES(pt.entradas)+listaES(pt.saidas);
   const op=$('#formOp').semComunicacao;op.disabled=!e.conta.admin;  // os outros só veem a regra
   const regra=pt.cfg.liberarSemComunicacao?'1':'0';
-  if(!opPreenchido||op.disabled||(!opSujo&&regra!==opVisto)){op.value=opVisto=regra;opPreenchido=true}
+  if(!opPreenchido||op.disabled||(!opSujo&&regra!==opVisto)){op.value=regra;opPreenchido=true}
+  opVisto=regra;  // mesmo com o formulário mexido: o aviso de "liberar" compara com o valor atual da placa
   desenharContas(e.contas)}
 
 // A lista só é redesenhada quando muda (os botões dela continuam funcionando entre uma consulta e outra).

@@ -106,6 +106,7 @@ bool reterLiberar = false;  // segura os LIBERAR para a porta A (cenário do com
 bool calarEstadoA = false;  // some com os ESTADO da porta A (os outros pacotes dela passam)
 bool reterRespostaA = false;  // segura as RESPOSTA da portaria para a porta A (some com elas)
 int calarEstadoDe = -1, calarEstadoPara = -1;  // some com os ESTADO de uma placa para outra
+const int TODAS = 9;                            // calarEstadoPara: para todas as outras
 int calarRespostaDe = -1, calarRespostaPara = -1;  // some com as RESPOSTA de uma placa para outra
 std::vector<Pacote> retidos;
 bool verboso = false;
@@ -217,7 +218,8 @@ void passo() {
         // perdido
       } else if (reterRespostaA && p.destino == PA && p.dados.find("|R|") != std::string::npos) {
         // perdido
-      } else if (calarEstadoDe >= 0 && p.origemIp == ipDe(calarEstadoDe) && p.destino == calarEstadoPara &&
+      } else if (calarEstadoDe >= 0 && p.origemIp == ipDe(calarEstadoDe) &&
+                 (p.destino == calarEstadoPara || calarEstadoPara == TODAS) &&
                  p.dados.find("|E|") != std::string::npos) {
         // perdido
       } else if (calarRespostaDe >= 0 && p.origemIp == ipDe(calarRespostaDe) && p.destino == calarRespostaPara &&
@@ -1187,6 +1189,96 @@ void cenarioIpComEspNowNaFrente() {
   confere(direto(PA, PORTARIA, "|R|"), "a resposta da A vai por UDP direto para a portaria");
 }
 
+void cenarioForcadaDepoisLiberada() {
+  titulo("Porta forçada e logo liberada pela portaria: o alarme rápido continua");
+  reiniciarTudo();
+  rodar(1500);
+  size_t m = marca(PA);
+  porta(PA, true);  // abre sem estar liberada
+  rodar(500);
+  acionar(PORTARIA, BOTAO_A);
+  confere(liberada(PA), "a portaria libera a A já aberta");
+  rodar(3000);
+  confere(buzzer(PA) && logTem(PA, "ALARME: porta aberta sem liberação", m), "a liberação não apaga a forçada: alarme em 3 s");
+  porta(PA, false);
+  rodar(1500);
+  confere(!buzzer(PA), "fechou: alarme encerrado");
+}
+
+void cenarioCedeuEEmpurrou() {
+  titulo("Bypass desliga, a B cede e alguém empurra logo depois: é forçada, não fim de passagem");
+  reiniciarTudo();
+  placas[PORTARIA].entrada[CHAVE] = 0;
+  bypassEsperado = true;
+  rodar(300);
+  acionar(PA, FACIAL);
+  acionar(PB, FACIAL);
+  confere(liberada(PA) && liberada(PB), "com bypass, as duas liberadas");
+  placas[PORTARIA].entrada[CHAVE] = 1;
+  rodar(400);
+  bypassEsperado = false;
+  confere(liberada(PA) && !liberada(PB), "bypass desligado: a B cede");
+  size_t m = marca(PB);
+  porta(PB, true);  // alguém já empurrava a B
+  rodar(3500);
+  confere(buzzer(PB) && logTem(PB, "abriu sem estar liberada", m), "abrir logo depois de ceder dá o alarme rápido");
+}
+
+void cenarioComandoIncerto() {
+  titulo("Regra 'liberar': a A recebe o 'abrir' e cai sem avisar ninguém; a portaria segura a B por 35 s");
+  reiniciarTudo();
+  regra(PORTARIA, true);
+  rodar(2000);
+  calarEstadoDe = calarRespostaDe = PA;  // a resposta e os estados da A se perdem
+  calarEstadoPara = TODAS;
+  calarRespostaPara = PORTARIA;
+  acionar(PORTARIA, BOTAO_A);
+  confere(liberada(PA), "a A liberou, sem ninguém ficar sabendo");
+  desligar(PA);
+  rodar(7000);  // A sem comunicação e o prazo do "abrir" vencido
+  acionar(PB, FACIAL);
+  confere(!liberada(PB), "a B espera: o 'abrir' pode ter aberto a A");
+  rodar(29000);
+  acionar(PB, FACIAL);
+  confere(liberada(PB), "35 s depois do 'abrir', vale a regra 'liberar'");
+}
+
+void cenarioSoABSabia() {
+  titulo("Regra 'liberar': a A abre e cai, e só a B sabia; a B recusa o 'abrir' da portaria por 35 s");
+  reiniciarTudo();
+  regra(PORTARIA, true);
+  rodar(2000);
+  calarEstadoDe = PA;  // os estados da A não chegam à portaria
+  calarEstadoPara = PORTARIA;
+  porta(PA, true);
+  rodar(300);
+  desligar(PA);
+  rodar(6000);
+  size_t m = marca(PORTARIA);
+  acionar(PORTARIA, BOTAO_B);
+  rodar(200);
+  confere(!liberada(PB) && logTem(PORTARIA, "recusou abrir", m), "a B recusa pela memória dela");
+  rodar(30000);
+  acionar(PORTARIA, BOTAO_B);
+  confere(liberada(PB), "35 s depois, a B aceita");
+}
+
+void cenarioPortariaReiniciaSemAPorta() {
+  titulo("Regra 'liberar': a portaria reinicia com a A fora do ar e só solta a B depois de 35 s");
+  reiniciarTudo();
+  regra(PORTARIA, true);
+  rodar(2000);
+  desligar(PA);
+  carregar(PORTARIA, &I_PORTEIRO_R);
+  regra(PORTARIA, true);  // o regra() do simulador não grava na flash
+  rodar(7000);  // passou o "acabou de ligar" (5 s)
+  acionar(PORTARIA, BOTAO_B);
+  confere(!liberada(PB) && logTem(PORTARIA, "ficou sem comunicação aberta"), "sem nunca ter ouvido a A, a portaria segura a B");
+  rodar(29000);
+  acionar(PORTARIA, BOTAO_B);
+  confere(liberada(PB), "35 s depois de ligar, vale a regra 'liberar'");
+}
+
 int main(int argc, char** argv) {
   // simulador <n> [-v]: roda o cenário n (placas recém-ligadas); sem n, mostra quantos são.
   void (*cenarios[])() = {
@@ -1199,7 +1291,8 @@ int main(int argc, char** argv) {
       cenarioBypassDesliga, cenarioComandoAntesDaResolucao, cenarioPedidoSemResposta,
       cenarioRoteadorCai, cenarioRoteadorCaiLiberada, cenarioRoteadorMudaCanal, cenarioOrdemDosCaminhos,
       cenarioSumiuNaPassagem, cenarioEntradaPresa, cenarioPortariaSomeNoPedido, cenarioBotaoDuasVezes,
-      cenarioIpComEspNowNaFrente};
+      cenarioIpComEspNowNaFrente, cenarioForcadaDepoisLiberada, cenarioCedeuEEmpurrou, cenarioComandoIncerto,
+      cenarioSoABSabia, cenarioPortariaReiniciaSemAPorta};
   int total = sizeof(cenarios) / sizeof(cenarios[0]);
   if (argc < 2) {
     printf("%d\n", total);

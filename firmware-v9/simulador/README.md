@@ -67,6 +67,11 @@ simulador a reinicia (cenários 13, 14 e 20).
 | 33 | A portaria some da A no meio de um pedido (estado e resposta perdidos): a A decide sozinha, e a portaria não registra que ela não abriu |
 | 34 | Botão A da portaria duas vezes com as respostas da A se perdendo: a portaria não manda o segundo e segura a B sozinha |
 | 35 | ESP-NOW chegando sempre antes do UDP: as cópias UDP repetidas ainda ensinam o IP, e o "abrir" e a resposta seguem por UDP direto |
+| 36 | Porta forçada e logo liberada pela portaria: o alarme rápido continua |
+| 37 | Bypass desliga, a B cede e alguém empurra logo depois: alarme rápido (não é fim de passagem) |
+| 38 | Regra "liberar": a A recebe o "abrir" e cai sem avisar ninguém; a portaria segura a B por 35 s |
+| 39 | Regra "liberar": a A abre e cai, e só a B sabia; a B recusa o "abrir" da portaria por 35 s |
+| 40 | Regra "liberar": a portaria reinicia com a A fora do ar e só solta a B depois de 35 s |
 
 O ESP-NOW fica ligado em todos os cenários, como no firmware, com fila, atraso e perda próprios (só os
 cenários 11 e 12 desligam os dois caminhos). Um quadro de ESP-NOW acima de 250 bytes conta como falha. A troca

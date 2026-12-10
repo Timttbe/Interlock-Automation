@@ -168,7 +168,7 @@ registro estragado, texto comprido, falha da flash, gravação que falha no meio
 Precisa de gcc e g++ no PATH (MSYS2/MinGW). O ambiente liga tudo estático (`scripts/testes_pc.py`) para
 não depender das DLLs do compilador.
 
-O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 36 cenários, e serve as
+O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 41 cenários, e serve as
 páginas para ver sem placa nenhuma.
 
 Antes de gravar nas placas: compile os dois ambientes, rode os testes, rode o simulador com os dois perfis
@@ -374,6 +374,15 @@ Revisão do Kiro (Opus) do ESP-NOW:
 - Associada sem IP por 15 s: desconecta e procura de novo, como na 8.0.3.
 - Registro: perdas do ESP-NOW, falha de canal e mensagem com outra chave (outro Interlock no alcance) avisam
   no máximo uma vez por hora ou por sequência, em vez de a cada minuto: o registro guarda uns 1000 eventos.
+
+Revisão do Kiro (GPT) das prevenções:
+- Uma liberação depois de a porta abrir forçada não apaga o alarme rápido (só fechar apaga).
+- Os 2 s de tolerância depois de travar valem só no fim normal da passagem (tempo acabou ou abriu e
+  fechou): a porta que cede num conflito ou com o bypass desligado e abre logo depois é forçada.
+- Regra "liberar", a outra porta ocupada por 35 s também quando: um "abrir" para ela ficou sem resposta
+  nem estado novo (ela pode ter aberto antes de sumir); a placa acabou de ligar sem nunca ter ouvido a
+  outra; ou só a porta sabia que a outra sumiu aberta (agora ela recusa o "abrir" da portaria também).
+- A página compara o aviso de "liberar" com o valor atual da placa, mesmo com o formulário mexido.
 
 Achados de uma revisão da 8.0.3 (Codex, Kiro, simulador), conferidos no código:
 - Bypass desligado volta a valer na hora, também para as portas liberadas com ele: com as duas liberadas e

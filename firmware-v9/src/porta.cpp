@@ -42,7 +42,7 @@ Saida sinaleira(PINO_SINALEIRA, RELE_ATIVO_EM);
 EstadoPorta est;
 bool abriuNaLiberacao = false;  // o sensor abriu durante a liberação: trava quando fechar
 bool abriuSemLiberacao = false;  // aberta sem liberação, ou já aberta ao ligar: alarme em ALARME_FORCADA_MS
-bool jaTravou = false;
+bool toleraAbertura = false;  // travou no fim normal da passagem: abrir logo depois não é forçada
 unsigned long travouEm = 0;
 
 // Pedido esperando a resposta da portaria
@@ -99,9 +99,12 @@ VisaoPorta visaoOutra(unsigned long agora) {
   v.comunicando = infoOutra.noticia.recente(agora);
   v.liberada = infoOutra.liberada;
   v.aberta = infoOutra.aberta;
-  // Na volta do millis() (49,7 dias sem notícia) pode segurar uma vez mais 35 s: lado seguro.
-  v.ocupadaHaPouco = !v.comunicando && infoOutra.noticia.recebida && (infoOutra.aberta || infoOutra.liberada) &&
-                     agora - infoOutra.noticia.em < SEM_COMUNICACAO_MS + SEGURAR_OCUPADA_MS;
+  // Sumida aberta ou liberada, ou sem notícia nenhuma desde que esta placa ligou: ocupada por 35 s.
+  // Na volta do millis() (49,7 dias) pode segurar uma vez mais 35 s: lado seguro.
+  const unsigned long segurar = SEM_COMUNICACAO_MS + SEGURAR_OCUPADA_MS;
+  v.ocupadaHaPouco = !v.comunicando && (infoOutra.noticia.recebida ? (infoOutra.aberta || infoOutra.liberada) &&
+                                                                         agora - infoOutra.noticia.em < segurar
+                                                                   : agora < segurar);
   return v;
 }
 
@@ -130,7 +133,7 @@ void liberar(Origem origem, bool comBypass, unsigned long agora) {
   est.comBypass = comBypass;
   est.origem = origem;
   abriuNaLiberacao = sensor.ativa();  // se já estava aberta, trava assim que fechar
-  abriuSemLiberacao = false;
+  // abriuSemLiberacao fica: uma liberação depois de forçada não apaga o alarme rápido (só fechar apaga).
   refMinima = meuUltimoSeq();  // um "abrir" decidido antes desta liberação chega atrasado (tratarLiberar)
   portENTER_CRITICAL(&travaRele);
   fimDaLiberacao = agora + est.duracaoMs;  // antes de ligar: um disparo antigo não corta esta liberação
@@ -146,11 +149,11 @@ void liberar(Origem origem, bool comBypass, unsigned long agora) {
             comBypass ? ", bypass" : "");
 }
 
-void travar(const char* motivo) {
+void travar(const char* motivo, bool fimDaPassagem = false) {
   if (!est.liberada) return;
   est.liberada = false;
   est.comBypass = false;  // senão o "lbp" do estado seguiria ligado depois de travar
-  jaTravou = true;
+  toleraAbertura = fimDaPassagem;  // travar por conflito ou bypass desligado não tolera quem empurra
   travouEm = millis();
   ima.ligar(false);
   sinaleira.ligar(false);
@@ -175,6 +178,8 @@ void anotarResultado(bool liberou, Motivo motivo, Origem origem, bool pelaPortar
 Motivo vetoLocal(bool comBypass, unsigned long agora) {
   if (comBypass) return Motivo::LIBERADO_BYPASS;
   VisaoPorta o = visaoOutra(agora);
+  // A portaria pode não saber (reiniciou e perdeu o estado da outra): vale a memória desta porta também.
+  if (o.ocupadaHaPouco) return Motivo::OUTRA_SUMIU_OCUPADA;
   if (o.comunicando && o.liberada) return Motivo::OUTRA_LIBERADA;
   if (o.comunicando && o.aberta) return Motivo::OUTRA_ABERTA;
   return Motivo::LIBERADO;
@@ -325,7 +330,7 @@ void atualizar(unsigned long agora) {
         abriuNaLiberacao = true;
       } else {
         // Logo depois de travar ainda é a mesma passagem: o eletroímã leva um instante para segurar.
-        abriuSemLiberacao = !jaTravou || static_cast<long>(agora - travouEm) >= static_cast<long>(TOLERANCIA_FIM_LIBERACAO_MS);
+        abriuSemLiberacao = !toleraAbertura || agora - travouEm >= TOLERANCIA_FIM_LIBERACAO_MS;
         registrar(abriuSemLiberacao ? "Porta abriu sem estar liberada (forçada, botoeira ou eletroímã sem força?)"
                                     : "Porta abriu logo depois de travar (fim da passagem)");
       }
@@ -333,11 +338,11 @@ void atualizar(unsigned long agora) {
       abriuSemLiberacao = false;
       if (est.alarme) registrar("Porta fechada: alarme encerrado");
       est.alarme = false;
-      if (TRAVAR_AO_FECHAR && est.liberada && abriuNaLiberacao) travar("a porta abriu e fechou");
+      if (TRAVAR_AO_FECHAR && est.liberada && abriuNaLiberacao) travar("a porta abriu e fechou", true);
     }
   }
 
-  if (est.liberada && agora - est.liberadaEm >= est.duracaoMs) travar("tempo de abertura acabou");
+  if (est.liberada && agora - est.liberadaEm >= est.duracaoMs) travar("tempo de abertura acabou", true);
 
   unsigned long limiteAlarme = cfgOperacao.tempoAlarmeS * 1000UL;
   bool forcada = abriuSemLiberacao && ALARME_FORCADA_MS < limiteAlarme;
