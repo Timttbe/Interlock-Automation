@@ -589,8 +589,9 @@ function aguardarReinicio(novoIp){
     o.innerHTML='Reiniciando a placa. Ela vai voltar em <a href="http://'+esc(novoIp)+'/">http://'+esc(novoIp)+'/</a>.';
     return}
   o.textContent='Reiniciando a placa. A página recarrega sozinha quando ela voltar.';
-  // Depois de reiniciar a sessão acabou: a placa responde 401 e a página volta para o login.
-  const tentar=()=>consultar().then(r=>{if(r.ok||r.status===401)location.reload();else setTimeout(tentar,2000)}).catch(()=>setTimeout(tentar,2000));
+  // Depois de reiniciar a sessão acabou: a placa responde 401 e a página volta para o login. Enquanto
+  // responde com a sessão, ainda não reiniciou (espera ESPERA_REINICIO_MS, ou a porta travar).
+  const tentar=()=>consultar().then(r=>{if(r.status===401)location.reload();else setTimeout(tentar,2000)}).catch(()=>setTimeout(tentar,2000));
   setTimeout(tentar,5000)}
 
 function mostrarLogin(){

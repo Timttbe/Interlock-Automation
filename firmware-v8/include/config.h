@@ -79,6 +79,8 @@ static_assert(INTERVALO_ESTADO_MS < PRAZO_LIBERACAO_MS, "com o estado mais espa�
 
 // ===================== Estabilidade e recuperação (sistema.cpp) =====================
 #define ESTAVEL_MS 60000          // ligada e rodando por esse tempo: firmware novo confirmado e boot estável
+#define ESPERA_REINICIO_MS 5000   // reinício pedido: tempo para a resposta chegar (no Wi-Fi ruim, o TCP da
+                                  // placa só reenvia um pacote perdido depois de 1 a 3 s)
 #define BOOTS_PARA_MODO_SEGURO 4  // reinícios seguidos sem estabilizar que levam ao modo seguro
 #define DIAGNOSTICO_MS 600000     // memória no monitor serial a cada 10 min
 #define MAIOR_BLOCO_MIN 8192      // maior bloco livre abaixo disso (bytes)...

@@ -351,7 +351,11 @@ function servir(qual, pagina, json) {
       res.writeHead(codigo, {'Content-Type': 'application/json', 'Cache-Control': 'no-store'});
       res.end(JSON.stringify(obj));
     };
-    const reinicia = msg => enviar(200, {ok: true, msg});
+    // Como a placa: reinicia uns segundos depois (ESPERA_REINICIO_MS, config.h) e perde as sessões.
+    const reinicia = (msg, extra) => {
+      enviar(200, {ok: true, msg, ...extra});
+      setTimeout(() => { for (const t of Object.keys(sessoes)) if (sessoes[t].placa === placa) delete sessoes[t]; }, 5000);
+    };
     if (url === '/') {
       res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'});
       return res.end(fs.readFileSync(path.join(__dirname, pagina), 'utf8').replace('</body>', () => PAINEL + '</body>'));
@@ -528,12 +532,12 @@ function servir(qual, pagina, json) {
       if (a.get('senha')) reg(`Rede (${conta.nome}): senha do Wi-Fi trocada`);
       m('IP', ipTxt(antes), ipTxt(placa.cfgRede));
       m('grupo', String(antes.grupo), String(placa.cfgRede.grupo));
-      enviar(200, {ok: true, msg: 'Rede salva. A placa vai reiniciar.', ...(dhcp ? {} : {novoIp: a.get('ip')})});
+      reinicia('Rede salva. A placa vai reiniciar.', dhcp ? {} : {novoIp: a.get('ip')});
     } else if (url === '/api/atualizar') {
       req.resume();
       req.on('end', () => {
         reg('Firmware novo gravado; será confirmado depois de reiniciar e ficar estável');
-        enviar(200, {ok: true, msg: 'Firmware gravado. A placa vai reiniciar com a versão nova.'});
+        reinicia('Firmware gravado. A placa vai reiniciar com a versão nova.');
       });
     } else {
       res.writeHead(204);

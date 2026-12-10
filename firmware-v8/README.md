@@ -134,7 +134,9 @@ contas. O diário continua.
   senha do admin.
 
 A placa recusa o firmware de outro modelo de placa (cada firmware leva a marca do perfil) e a atualização
-com uma porta liberada, aberta ou em alarme. Mudou a tabela de partições? Então só pelo cabo, com erase.
+com uma porta liberada, aberta ou em alarme. Até a 8.0.1, no Wi-Fi ruim, o curl podia acusar erro 56
+("Connection was reset") depois dos 100% e mesmo assim a gravação ter dado certo: confira a versão em
+Sistema. Mudou a tabela de partições? Então só pelo cabo, com erase.
 
 ## Arquivos de cada build
 
@@ -147,7 +149,7 @@ o `firmware.map` num caminho com acento, como "Códigos". Os outros projetos da 
 | `firmware.factory.bin` | primeira gravação, no endereço `0x0` (bootloader, partições e firmware) |
 | `release.txt` | versão, carimbo, tamanho, uso do slot e SHA-256 |
 
-Na 8.0.1, o `firmware.bin` tem 1.085.376 bytes, 55,2% do slot de 1920 KiB. Acima de 90%, o build avisa.
+Na 8.0.2, o `firmware.bin` tem 1.085.536 bytes, 55,2% do slot de 1920 KiB. Acima de 90%, o build avisa.
 
 ## Testes
 
@@ -279,6 +281,7 @@ Mantenha as placas em caixa fechada e reavalie antes de uma produção em série
 |---|---|---|
 | 8.0.0 | Formato novo (registros com magic, versão 1 e CRC). Nada da v7 é aproveitado | Mudaram: grave pelo cabo, com erase |
 | 8.0.1 | Igual à 8.0.0 | Iguais: pode ir pela rede (OTA). Protocolo igual: convive com a 8.0.0 |
+| 8.0.2 | Igual à 8.0.0 | Iguais: pode ir pela rede (OTA). Protocolo igual: convive com a 8.0.0 |
 
 As 3 placas precisam da mesma versão: as mensagens entre elas mudaram durante a 8.0.0 (`ref`, `cmd`,
 `vel` e `sc`), antes de qualquer placa ir para campo. Mudar o protocolo depois disso pede subir o `ITL1`
@@ -289,6 +292,15 @@ Mudou o formato de um registro gravado? Suba a versão dele (`VERSAO_*` em `conf
 padrão daquele grupo. Mudou a tabela de partições? Suba o MAJOR e anote que é pelo cabo.
 
 ## Changelog
+
+### 8.0.2 (2026-12-10)
+
+- A placa espera 5 s, em vez de 1,5 s, antes de reiniciar. No Wi-Fi ruim, a resposta do OTA se perdia
+  no reinício, e a gravação parecia ter falhado mesmo tendo dado certo.
+- Depois de pedir um reinício, a página só recarrega quando a placa já reiniciou (a sessão some). Antes
+  podia recarregar com a placa ainda no ar, prestes a reiniciar.
+- Build: o carimbo de data e hora só recompila `main.cpp` e `web.cpp`. Antes recompilava o firmware
+  inteiro a cada minuto, uns 100 s por build e por placa no OTA.
 
 ### 8.0.1 (2026-12-10)
 

@@ -35,7 +35,7 @@ def relatorio(source, target, env):
     uso = 100.0 * len(dados) / slot if slot else 0
     sha = hashlib.sha256(dados).hexdigest()
     ambiente = env.subst("$PIOENV")
-    versao, carimbo = definicao("FW_VERSAO"), definicao("FW_CARIMBO")
+    versao, carimbo = definicao("FW_VERSAO"), env.get("CARIMBO", "?")
     (binario.parent / "release.txt").write_text("\n".join([
         f"Interlock {ambiente}, firmware {versao} ({carimbo})",
         f"firmware.bin: {len(dados)} bytes ({len(dados) / 1024:.0f} KiB)",

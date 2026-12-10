@@ -187,7 +187,7 @@ void atualizarSistema(unsigned long agora) {
   }
   led.ligar(aceso);
 
-  if (reiniciar && agora - reiniciarPedidoEm >= 1500) {
+  if (reiniciar && agora - reiniciarPedidoEm >= ESPERA_REINICIO_MS) {
     // Conferido na hora de reiniciar, não só ao agendar: a porta pode ter sido liberada no meio.
     if (!podeReiniciar(reiniciarPedidoEm, agora)) {
       if (!avisouEsperaReinicio) registrar("Reinício esperando a porta travar");
