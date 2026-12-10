@@ -24,7 +24,7 @@
 #include "entradas.h"
 #include "json.h"
 
-extern WebServer servidor;
+extern WebServer& servidor;
 
 void iniciarWeb();
 void atualizarWeb();

@@ -37,6 +37,7 @@ uint32_t bootsSeguidos = 0;
 bool estavel = false;
 bool firmwarePendente = false;
 unsigned long ultimoDiagnostico = 0;
+unsigned long ultimaMedidaMemoria = 0;
 bool memoriaBaixa = false;
 unsigned long memoriaBaixaDesde = 0;
 
@@ -81,6 +82,9 @@ void ficouEstavel(unsigned long agora) {
 }
 
 void supervisionarMemoria(unsigned long agora) {
+  // getMaxAllocHeap percorre o heap inteiro, travado: a cada volta do laço seriam mil vezes por segundo.
+  if (agora - ultimaMedidaMemoria < 1000) return;
+  ultimaMedidaMemoria = agora;
   uint32_t maior = ESP.getMaxAllocHeap();
   if (agora - ultimoDiagnostico >= DIAGNOSTICO_MS || ultimoDiagnostico == 0) {
     ultimoDiagnostico = agora;

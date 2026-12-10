@@ -74,6 +74,8 @@ static_assert(INTERVALO_ESTADO_MS < PRAZO_LIBERACAO_MS, "com o estado mais espa�
 #define INTERVALO_RECONEXAO_COM_AP_MS 60000   // idem, com alguém conectado na rede própria
 #define RESTAURAR_REDE_MS 10000               // botão BOOT apertado por esse tempo (e no máximo 3x isso)
 #define WATCHDOG_S 15                         // programa travado por esse tempo: a placa reinicia
+#define ESPERA_PEDIDO_WEB_MS 500              // conexão da página parada, sem pedido, com outra na fila
+                                              // esperando: o servidor larga a parada (web.cpp)
 
 // ===================== Estabilidade e recuperação (sistema.cpp) =====================
 #define ESTAVEL_MS 60000          // ligada e rodando por esse tempo: firmware novo confirmado e boot estável

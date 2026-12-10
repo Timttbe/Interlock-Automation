@@ -575,6 +575,13 @@ function preencherRede(e){
   f.dns.value=c.dns;f.grupo.value=c.grupo;
   modoIp();redePreenchida=true}
 
+// Estado da placa. Sem resposta em 5 s, desiste: sem limite, uma consulta perdida (a placa reiniciou,
+// o Wi-Fi caiu no meio) pararia a página de vez. Navegador sem AbortController (antes de 2018) espera.
+function consultar(){
+  const ac=window.AbortController?new AbortController():null;
+  if(ac)setTimeout(()=>ac.abort(),5000);
+  return fetch('/api/estado',{cache:'no-store',signal:ac?ac.signal:undefined})}
+
 function aguardarReinicio(novoIp){
   esperando=true;
   const o=$('#offline');o.hidden=false;
@@ -583,7 +590,7 @@ function aguardarReinicio(novoIp){
     return}
   o.textContent='Reiniciando a placa. A página recarrega sozinha quando ela voltar.';
   // Depois de reiniciar a sessão acabou: a placa responde 401 e a página volta para o login.
-  const tentar=()=>fetch('/api/estado',{cache:'no-store'}).then(r=>{if(r.ok||r.status===401)location.reload();else setTimeout(tentar,2000)}).catch(()=>setTimeout(tentar,2000));
+  const tentar=()=>consultar().then(r=>{if(r.ok||r.status===401)location.reload();else setTimeout(tentar,2000)}).catch(()=>setTimeout(tentar,2000));
   setTimeout(tentar,5000)}
 
 function mostrarLogin(){
@@ -602,7 +609,7 @@ async function ciclo(){
   if(buscando){deNovo=true;return}
   clearTimeout(timer);buscando=true;
   try{
-    const r=await fetch('/api/estado',{cache:'no-store'});
+    const r=await consultar();
     if(r.status===401){buscando=false;deNovo=false;mostrarLogin();return}
     if(!r.ok)throw new Error();
     E=await r.json();falhas=0;$('#offline').hidden=true;$('#login').hidden=true;

@@ -16,7 +16,25 @@
 #include "registro.h"
 #include "sistema.h"
 
-WebServer servidor(80);
+namespace {
+// O WebServer atende uma conexão por vez e espera até 5 s pelo pedido de uma conexão aberta e parada
+// (o navegador abre conexões de reserva), com o pedido da página na fila atrás dela. Com outra conexão
+// esperando, larga a parada antes; sozinha, uma conexão lenta continua sendo atendida.
+class Servidor : public WebServer {
+ public:
+  using WebServer::WebServer;
+  void handleClient() override {
+    if (_currentStatus == HC_WAIT_READ && millis() - _statusChange >= ESPERA_PEDIDO_WEB_MS &&
+        _server.hasClient() && !_currentClient.available()) {  // available() por último: menos corrida
+      _currentClient.stop();  // a base vê a conexão fechada e limpa o resto, como em qualquer outra
+    }
+    WebServer::handleClient();
+  }
+};
+Servidor servidorDaPlaca(80);
+}  // namespace
+
+WebServer& servidor = servidorDaPlaca;
 
 namespace {
 

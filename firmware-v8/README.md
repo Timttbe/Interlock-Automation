@@ -124,12 +124,14 @@ contas. O diário continua.
 | Portaria acabou de ligar, ou o Wi-Fi dela acabou de voltar | Ela só decide depois de ouvir a outra porta (até 5 s). Antes disso a porta nega, e a pessoa tenta de novo. Com a portaria no ar, a porta nunca decide sozinha. Na porta vale o mesmo quando ela decide sem a portaria |
 | "Abrir" da portaria chega atrasado (rede lenta) | A porta recusa ("o comando chegou atrasado") e a pessoa tenta de novo: a portaria pode já ter liberado a outra porta |
 | Programa da porta parado com ela liberada | O temporizador desliga o relé no fim do tempo de abertura mesmo assim; o watchdog reinicia a placa em 15 s |
+| Página demora uns 5 s para atualizar, ou para de atualizar | Até a 8.0.0, uma conexão que o navegador abre e deixa parada segurava os pedidos da página por até 5 s. Desde a 8.0.1 a placa larga essa conexão em 0,5 s quando outro pedido está esperando, e a página desiste de uma consulta sem resposta em 5 s ("Sem resposta da placa") e tenta de novo. Os atrasos de 1 a 3 s que sobram são pacotes perdidos no Wi-Fi: confira o sinal das placas em Sistema |
 
 ## Atualização pela rede (OTA)
 
 - **Pela página:** em Sistema > Firmware, escolha o `firmware.bin` e envie.
 - **Pelo PlatformIO:** ambiente `esp32-32e-2ch-ota` (ou `esp32-devkit-4ch-ota`). Troque o `upload_port`
-  pelo IP da placa e crie a variável de ambiente `INTERLOCK_SENHA` com a senha do admin.
+  pelo IP da placa (ou passe `--upload-port <IP>`) e crie a variável de ambiente `INTERLOCK_SENHA` com a
+  senha do admin.
 
 A placa recusa o firmware de outro modelo de placa (cada firmware leva a marca do perfil) e a atualização
 com uma porta liberada, aberta ou em alarme. Mudou a tabela de partições? Então só pelo cabo, com erase.
@@ -145,7 +147,7 @@ o `firmware.map` num caminho com acento, como "Códigos". Os outros projetos da 
 | `firmware.factory.bin` | primeira gravação, no endereço `0x0` (bootloader, partições e firmware) |
 | `release.txt` | versão, carimbo, tamanho, uso do slot e SHA-256 |
 
-Na 8.0.0, o `firmware.bin` tem 1.084.448 bytes, 55,2% do slot de 1920 KiB. Acima de 90%, o build avisa.
+Na 8.0.1, o `firmware.bin` tem 1.085.376 bytes, 55,2% do slot de 1920 KiB. Acima de 90%, o build avisa.
 
 ## Testes
 
@@ -276,6 +278,7 @@ Mantenha as placas em caixa fechada e reavalie antes de uma produção em série
 | Versão | NVS | Partições |
 |---|---|---|
 | 8.0.0 | Formato novo (registros com magic, versão 1 e CRC). Nada da v7 é aproveitado | Mudaram: grave pelo cabo, com erase |
+| 8.0.1 | Igual à 8.0.0 | Iguais: pode ir pela rede (OTA). Protocolo igual: convive com a 8.0.0 |
 
 As 3 placas precisam da mesma versão: as mensagens entre elas mudaram durante a 8.0.0 (`ref`, `cmd`,
 `vel` e `sc`), antes de qualquer placa ir para campo. Mudar o protocolo depois disso pede subir o `ITL1`
@@ -286,6 +289,12 @@ Mudou o formato de um registro gravado? Suba a versão dele (`VERSAO_*` em `conf
 padrão daquele grupo. Mudou a tabela de partições? Suba o MAJOR e anote que é pelo cabo.
 
 ## Changelog
+
+### 8.0.1 (2026-12-10)
+
+- A página não espera mais até 5 s quando o navegador deixa uma conexão aberta sem pedido: a placa larga
+  essa conexão em 0,5 s se outro pedido estiver esperando.
+- A página desiste de uma consulta sem resposta em 5 s e tenta de novo, em vez de parar de atualizar.
 
 ### 8.0.0 (2026-12-10)
 
