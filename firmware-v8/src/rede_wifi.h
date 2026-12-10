@@ -17,6 +17,7 @@ void iniciarWifi();
 void atualizarWifi(unsigned long agora);
 
 bool wifiConectado();
+bool wifiRecemConectado();  // conectou no roteador há menos de INICIANDO_MS
 bool redePropriaLigada();
 uint8_t clientesRedePropria();
 IPAddress ipRedePropria();

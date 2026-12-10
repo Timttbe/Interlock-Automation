@@ -34,8 +34,9 @@ void setup() {
   iniciarLogica();
   Serial.begin(115200);
   iniciarRegistro();
-  registrar("%s ligou. Firmware %s (%s), placa %s, boot %u. Último reinício: %s", nomeDestaPlaca(), FW_VERSAO,
-            FW_CARIMBO, PERFIL_NOME, numeroDoBoot(), motivoDoReinicio());
+  // O motivo vem antes: a linha é cortada em 111 bytes, e ele é o que mais importa (brownout...).
+  registrar("%s ligou: %s. Firmware %s (%s), placa %s, boot %u", nomeDestaPlaca(), motivoDoReinicio(), FW_VERSAO,
+            FW_CARIMBO, PERFIL_NOME, numeroDoBoot());
   iniciarSistema();
   iniciarWifi();
   registrar("MAC %s, %s", WiFi.macAddress().c_str(),

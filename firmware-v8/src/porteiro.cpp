@@ -5,7 +5,8 @@
 // A portaria é quem decide o intertravamento: as portas pedem para abrir (facial, botão) e ela
 // responde; os botões e a página dela mandam a porta abrir. Como tudo passa por um lugar só, dois
 // pedidos quase simultâneos nunca liberam as duas portas: assim que libera uma, a portaria marca
-// essa porta como "em liberação" e segura a outra até a liberada confirmar.
+// essa porta como "em liberação" e segura a outra até a porta mostrar que já resolveu aquele "abrir",
+// ou que não o aceita mais (tratarEstadoPorta).
 //
 // O buzzer de cada porta toca enquanto ela avisa que está aberta há mais que o tempo de alarme.
 
@@ -36,6 +37,7 @@ struct Comando {
   uint32_t id = 0;
   Origem origem = Origem::DESCONHECIDA;
   bool bypass = false;
+  uint32_t ref = 0;  // vai em todas as repetições: a porta mede o atraso por ele (porta.cpp)
   unsigned long inicio = 0, ultimoEnvio = 0;
 };
 Comando comandos[2];
@@ -48,10 +50,12 @@ AgendaEstado agenda;
 uint8_t idx(Papel porta) { return porta == Papel::PORTA_A ? 0 : 1; }
 Saida& buzzer(uint8_t i) { return i == 0 ? buzzerA : buzzerB; }
 
-void marcarEmLiberacao(Papel porta, unsigned long agora) {
+void marcarEmLiberacao(Papel porta, uint32_t id, unsigned long agora) {
   PortaNaPortaria& p = portas[idx(porta)];
   p.emLiberacao = true;
-  p.emLiberacaoDesde = agora;
+  p.reservaId = id;
+  p.reservaRef = ultimoSeqDe(porta);
+  p.reservaEm = agora;
 }
 
 void novoResultado(PortaNaPortaria& p, bool liberou, Motivo motivo, Origem origem, unsigned long agora) {
@@ -68,7 +72,8 @@ void novoResultado(PortaNaPortaria& p, bool liberou, Motivo motivo, Origem orige
 
 void enviarLiberar(uint8_t i, unsigned long agora) {
   Comando& c = comandos[i];
-  String dados = "id=" + String(c.id) + ";byp=" + (c.bypass ? "1" : "0") + ";ori=" + codigoOrigem(c.origem);
+  String dados = "id=" + String(c.id) + ";byp=" + (c.bypass ? "1" : "0") + ";ori=" + codigoOrigem(c.origem) +
+                 ";ref=" + String(c.ref);
   enviarPara(portas[i].papel, MSG_LIBERAR, dados);
   c.ultimoEnvio = agora;
 }
@@ -104,7 +109,14 @@ void tratarEstadoPorta(uint8_t i, const char* dados, unsigned long agora) {
   p.abertaHaS = campoNumero(dados, "ha", 0);
   p.modo = modo[0] ? modo[0] : 'I';
   p.origem = origem;
-  if (liberada) p.emLiberacao = false;  // a própria porta já avisa que está liberada
+  // A reserva acaba quando este estado já é o de depois do "abrir": a porta resolveu o pedido ou
+  // comando (cmd) ou não o aceita mais (vel, porta.cpp). Daí em diante vale o que ele mostra
+  // (liberada, aberta). Um seq abaixo do da reserva quer dizer que a porta reiniciou (sessão nova),
+  // e um comando da sessão antiga não vale nela.
+  if (campoSemSinal(dados, "cmd") == p.reservaId || campoSemSinal(dados, "vel") >= p.reservaRef ||
+      ultimoSeqDe(p.papel) < p.reservaRef) {
+    p.emLiberacao = false;
+  }
 }
 
 // O intertravamento visto pela portaria. 'conferirPorta': exigir notícia recente da própria porta
@@ -125,7 +137,7 @@ void tratarPedido(Papel porta, const char* dados, unsigned long agora) {
   if (id == 0 || respostasPedido[i].repetida(porta, id)) return;
   Motivo motivo = avaliar(porta, false, agora);
   bool ok = motivoLibera(motivo);
-  if (ok) marcarEmLiberacao(porta, agora);
+  if (ok) marcarEmLiberacao(porta, id, agora);
   respostasPedido[i].responder(porta, id, motivo);
   novoResultado(portas[i], ok, motivo, campoOrigem(dados), agora);
 }
@@ -141,7 +153,7 @@ void tratarResposta(uint8_t i, const char* dados, unsigned long agora) {
   p.resultado.aguardando = false;
   if (!campoLogico(dados, "ok")) {
     Motivo motivo = campoMotivo(dados);
-    p.emLiberacao = false;
+    if (p.reservaId == c.id) p.emLiberacao = false;  // senão, um pedido da porta renovou a reserva
     if (resultadoDoComando) {
       p.resultado.liberou = false;
       p.resultado.motivo = motivo;
@@ -184,12 +196,13 @@ Motivo abrirPelaPortaria(Papel porta, Origem origem, unsigned long agora) {
   if (!ok) return motivo;
 
   portas[i].resultado.aguardando = true;
-  marcarEmLiberacao(porta, agora);
   Comando& c = comandos[i];
   c.ativo = true;
   c.id = novoId();
   c.origem = origem;
   c.bypass = motivo == Motivo::LIBERADO_BYPASS;
+  marcarEmLiberacao(porta, c.id, agora);
+  c.ref = portas[i].reservaRef;
   c.inicio = agora;
   enviarLiberar(i, agora);
   return motivo;
@@ -217,10 +230,11 @@ void atualizar(unsigned long agora) {
   for (uint8_t i = 0; i < 2; i++) {
     PortaNaPortaria& p = portas[i];
     Comando& c = comandos[i];
+    p.noticia.atualizar(agora);
     if (c.ativo) {
       if (agora - c.inicio >= PRAZO_COMANDO_MS) {
-        // A "em liberação" continua até PRAZO_LIBERACAO_MS: a porta pode ter aberto e só a
-        // resposta ter se perdido.
+        // A reserva continua até a porta mostrar que não aceita mais este comando: ela pode ter
+        // aberto e só a resposta ter se perdido.
         c.ativo = false;
         if (p.resultado.aguardando) {
           p.resultado.aguardando = false;
@@ -233,7 +247,11 @@ void atualizar(unsigned long agora) {
         enviarLiberar(i, agora);
       }
     }
-    if (p.emLiberacao && agora - p.emLiberacaoDesde >= PRAZO_LIBERACAO_MS) p.emLiberacao = false;
+    // Porta sem estado novo: passado o prazo em que ela ainda aceitaria o "abrir" (o pedido dela pode
+    // ter chegado sem os estados), quem decide é a regra "sem comunicação".
+    if (p.emLiberacao && !visaoDaPorta(p.papel, agora).comunicando && agora - p.reservaEm >= PRAZO_LIBERACAO_MS) {
+      p.emLiberacao = false;
+    }
 
     p.buzzer = visaoDaPorta(p.papel, agora).comunicando && p.alarme;
     bool tocar = p.buzzer && (!BUZZER_INTERMITENTE || (agora / 500) % 2 == 0);
@@ -251,10 +269,12 @@ void atualizar(unsigned long agora) {
   bool direto;
   if (agenda.hora(agora, direto)) {
     char dados[48];
-    int n = snprintf(dados, sizeof(dados), "byp=%d;chv=%d;vir=%d", bypassAtivo(), chave.ativa(), bypassPagina);
+    // sc: a regra "sem comunicação", que as portas copiam (porta.cpp).
+    int n = snprintf(dados, sizeof(dados), "byp=%d;sc=%d", bypassAtivo(), cfgOperacao.liberarSemComunicacao);
     // As portas pedem a lista de contas quando a versão muda. Com o admin na senha de fábrica
-    // (botão BOOT, padrão de fábrica), a lista não é oferecida: as portas ficam com a cópia de antes.
-    if (!senhaAdminDeFabrica()) {
+    // (botão BOOT, padrão de fábrica) ou com a lista bloqueada (versão 0: registro estragado na
+    // flash), a lista não é oferecida: as portas ficam com a cópia de antes.
+    if (!senhaAdminDeFabrica() && versaoContas() != 0) {
       snprintf(dados + n, sizeof(dados) - n, ";ctv=%08x", static_cast<unsigned>(versaoContas()));
     }
     enviarEstado(dados, direto);
@@ -269,7 +289,7 @@ void tratarMensagem(Papel origem, char tipo, const char* dados, unsigned long ag
     case MSG_PEDIDO: tratarPedido(origem, dados, agora); break;
     case MSG_RESPOSTA: tratarResposta(i, dados, agora); break;
     case MSG_PEDIR_CONTAS:
-      if (!senhaAdminDeFabrica()) enviarPara(origem, MSG_CONTAS, contasParaMensagem());
+      if (!senhaAdminDeFabrica() && versaoContas() != 0) enviarPara(origem, MSG_CONTAS, contasParaMensagem());
       break;
     default: break;
   }

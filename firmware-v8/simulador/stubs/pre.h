@@ -13,6 +13,7 @@
 #include "flash_sim.h"
 #include "esp_ota_ops.h"
 #include "esp_task_wdt.h"
+#include "esp_timer.h"
 #include "mbedtls/md.h"
 #include "mbedtls/pkcs5.h"
 #include "mbedtls/sha256.h"

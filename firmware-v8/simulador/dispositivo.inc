@@ -58,8 +58,20 @@ void registrarRotas(WebServer&) {}
 }  // namespace portaria
 // rede_wifi.h: o Wi-Fi é controlado pelo simulador
 void iniciarWifi() {}
-void atualizarWifi(unsigned long) {}
 bool wifiConectado() { return sim::host()->wifiConectado(sim::dispositivo()); }
+// A janela de "recém conectado" igual à do rede_wifi.cpp (iniciando, em sistema.cpp).
+bool simConectadoAntes = false, simRecemConectado = false;
+unsigned long simConectadoDesde = 0;
+void atualizarWifi(unsigned long agora) {
+  bool conectado = wifiConectado();
+  if (conectado && !simConectadoAntes) {
+    simConectadoDesde = agora;
+    simRecemConectado = true;
+  }
+  simConectadoAntes = conectado;
+  if (simRecemConectado && (!conectado || agora - simConectadoDesde >= INICIANDO_MS)) simRecemConectado = false;
+}
+bool wifiRecemConectado() { return simRecemConectado; }
 bool redePropriaLigada() { return false; }
 uint8_t clientesRedePropria() { return 0; }
 IPAddress ipRedePropria() { return IPAddress(192, 168, 4, 1); }

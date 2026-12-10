@@ -10,3 +10,7 @@ __pycache__/
 
 # Páginas montadas pelo servidor de teste (simulador/paginas/montar.js)
 simulador/paginas/*.html
+
+# Arquivos da extensão PlatformIO do VS Code. Ela reescreve este .gitignore ao montar o IntelliSense:
+# se ele aparecer modificado, volte com "git checkout -- firmware-v8/.gitignore".
+.vscode/

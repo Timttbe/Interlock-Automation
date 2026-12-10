@@ -94,6 +94,9 @@ std::mt19937 rng(20261013);
 double perda = 0.0;
 int latMin = 1, latMax = 6;
 std::vector<Pacote> emTransito;
+bool reterLiberar = false;  // segura os LIBERAR para a porta A (cenário do comando atrasado)
+bool calarEstadoA = false;  // some com os ESTADO da porta A (os outros pacotes dela passam)
+std::vector<Pacote> retidos;
 bool verboso = false;
 bool gravar = false;
 std::vector<Pacote> gravados;
@@ -171,7 +174,14 @@ void passo() {
   for (size_t i = 0; i < emTransito.size();) {
     if (emTransito[i].entrega <= agora) {
       Placa& dst = placas[emTransito[i].destino];
-      if (dst.wifi && dst.ligada) dst.caixa.push_back(emTransito[i]);
+      if (reterLiberar && emTransito[i].destino == PA && emTransito[i].dados.find("|L|") != std::string::npos) {
+        retidos.push_back(emTransito[i]);
+      } else if (calarEstadoA && emTransito[i].origemIp == ipDe(PA) &&
+                 emTransito[i].dados.find("|E|") != std::string::npos) {
+        // perdido
+      } else if (dst.wifi && dst.ligada) {
+        dst.caixa.push_back(emTransito[i]);
+      }
       emTransito.erase(emTransito.begin() + i);
     } else {
       i++;
@@ -196,6 +206,9 @@ void rodar(unsigned long ms) {
 
 void reiniciarTudo(unsigned long relogioInicial = 0) {
   emTransito.clear();
+  reterLiberar = false;
+  calarEstadoA = false;
+  retidos.clear();
   perda = 0;
   bypassEsperado = false;
   maiorSobreposicao = sobreposicaoAtual = 0;
@@ -516,7 +529,13 @@ void cenarioBotaoPortariaContraFacial() {
 void cenarioIsoladas(bool liberarSemComunicacao) {
   titulo(liberarSemComunicacao ? "Wi-Fi caiu em todas, regra 'liberar'" : "Wi-Fi caiu em todas, regra 'bloquear'");
   reiniciarTudo();
-  for (int d = 0; d < 3; d++) regra(d, liberarSemComunicacao);
+  regra(PORTARIA, liberarSemComunicacao);  // só na portaria: as portas copiam do estado dela
+  rodar(2000);
+  if (liberarSemComunicacao) {
+    confere(logTem(PA, "Regra sem comunicação recebida da portaria: liberar") &&
+                logTem(PB, "Regra sem comunicação recebida da portaria: liberar"),
+            "as portas copiaram a regra da portaria");
+  }
   for (int d = 0; d < 3; d++) placas[d].wifi = false;
   bypassEsperado = liberarSemComunicacao;  // com 'liberar', as duas podem abrir: é o combinado
   rodar(6000);
@@ -592,6 +611,46 @@ void cenarioRepeticao() {
     if (p.dados.find("|L|") != std::string::npos) emTransito.push_back({agora + 1, PA, p.origemIp, p.destinoIp, p.dados});
   rodar(200);
   confere(!liberada(PA), "nem depois de a porta reiniciar");
+}
+
+void cenarioComandoAtrasado() {
+  titulo("'Abrir' da portaria preso na rede: a B espera a reserva acabar, e o atrasado é recusado");
+  reiniciarTudo();
+  reterLiberar = true;
+  acionar(PORTARIA, BOTAO_A);
+  confere(!liberada(PA), "o 'abrir' não chegou na A");
+  rodar(350);
+  acionar(PB, FACIAL);
+  confere(!liberada(PB), "0,5 s depois: B negada, a portaria ainda segura a A");
+  rodar(850);
+  acionar(PB, FACIAL);
+  confere(!liberada(PB), "1,5 s depois: B ainda negada (a A ainda poderia aceitar)");
+  rodar(2350);
+  acionar(PB, FACIAL);
+  confere(liberada(PB), "4 s depois: a A mostrou que não aceita mais, e a B abre");
+  rodar(6000);
+  confere(!liberada(PB), "B travou");
+  size_t m = marca(PA);
+  reterLiberar = false;
+  for (auto& p : retidos) emTransito.push_back({agora + 1, PA, p.origemIp, p.destinoIp, p.dados});
+  printf("         %zu mensagens LIBERAR soltas uns 10 s depois\n", retidos.size());
+  rodar(300);
+  confere(!retidos.empty() && !liberada(PA) && logTem(PA, "atrasado", m), "o 'abrir' atrasado chega e a A recusa");
+  confere(maiorSobreposicao == 0, "nunca as duas destravadas juntas");
+}
+
+void cenarioEstadoPerdido() {
+  titulo("Regra 'liberar' e só os estados da A se perdendo: a portaria segura a B enquanto a A pode aceitar");
+  reiniciarTudo();
+  regra(PORTARIA, true);
+  rodar(2000);
+  calarEstadoA = true;
+  rodar(6000);  // a A fica sem comunicação para as outras, mas o pedido dela ainda chega
+  acionar(PA, FACIAL);
+  confere(liberada(PA), "o pedido da A chega e a A abre");
+  acionar(PB, FACIAL);
+  confere(!liberada(PB), "logo depois: B negada, mesmo com a regra 'liberar'");
+  confere(maiorSobreposicao == 0, "nunca as duas destravadas juntas enquanto a A ainda podia aceitar");
 }
 
 void cenarioPortaForcada() {
@@ -728,7 +787,7 @@ int main(int argc, char** argv) {
       cenarioPortariaFora, cenarioPortariaAcabouDeCair, cenarioSimultaneosSemPortaria,
       [] { cenarioIsoladas(true); }, [] { cenarioIsoladas(false); }, cenarioReinicioPortaria, cenarioRepeticao,
       cenarioPortaForcada, cenarioPerdaPesada, cenarioEstouroMillis, cenarioSemPortariaComPerda,
-      cenarioBotaoPortariaContraFacial, cenarioContas, cenarioDestino};
+      cenarioBotaoPortariaContraFacial, cenarioContas, cenarioDestino, cenarioComandoAtrasado, cenarioEstadoPerdido};
   int total = sizeof(cenarios) / sizeof(cenarios[0]);
   if (argc < 2) {
     printf("%d\n", total);

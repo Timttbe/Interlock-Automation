@@ -23,15 +23,15 @@ static const char CORPO_PORTEIRO[] = R"HTML(
 </section>
 
 <section data-pagina="funcionamento" hidden>
-<div class="cabeca"><div><h1>Funcionamento</h1><p>Regra da portaria para o intertravamento.</p></div></div>
+<div class="cabeca"><div><h1>Funcionamento</h1><p>Regra do intertravamento, para as três placas.</p></div></div>
 <form class="card estreito" id="formOp">
-<label style="margin-top:0">Quando uma porta está sem comunicação com a portaria
+<label style="margin-top:0">Quando falta notícia de uma placa (rede fora, placa desligada)
 <select name="semComunicacao">
-<option value="1">Liberar a outra porta mesmo assim</option>
-<option value="0">Bloquear a outra porta</option>
+<option value="0">Bloquear: o intertravamento vale sempre</option>
+<option value="1">Liberar mesmo assim: ninguém fica preso, mas as duas portas podem abrir juntas</option>
 </select></label>
-<div class="dica">Tempo de abertura, tempo do alarme e a regra para quando a própria porta fica sem a portaria ficam na página de cada porta.</div>
-<button>Salvar</button>
+<div class="dica">As portas copiam esta regra e seguem com ela mesmo sem a portaria. Com Bloquear, instale em cada porta uma botoeira de emergência que corta a alimentação do eletroímã por fora da placa: é ela que garante a saída se uma placa ou a rede falhar. Só o admin muda esta regra. Tempo de abertura e tempo do alarme ficam na página de cada porta.</div>
+<button class="so-admin">Salvar</button>
 </form>
 </section>
 
@@ -45,7 +45,7 @@ static const char CORPO_PORTEIRO[] = R"HTML(
 <label>Senha<input name="senha" type="password" minlength="6" maxlength="63" required autocomplete="new-password"></label>
 <button>Criar conta</button>
 </form>
-<div class="dica">As contas valem nas 3 placas: as portas recebem uma cópia sozinhas. Usuário pode tudo, menos mudar a rede, gravar firmware e mexer nas contas.</div>
+<div class="dica">As contas valem nas 3 placas: as portas recebem uma cópia sozinhas. Usuário pode tudo, menos mudar a rede, a regra para quando falta comunicação, gravar firmware e mexer nas contas.</div>
 </div>
 <form class="card" id="formMinhaSenha" autocomplete="off"><h3>Minha senha</h3>
 <label>Senha atual<input name="atual" type="password" required autocomplete="current-password"></label>
@@ -77,7 +77,8 @@ function desenhar(e){
   $('#bypassInfo').innerHTML=linha('Chave',pt.chave?pill('ligada','aviso'):'desligada')+linha('Pela página',pt.virtual?pill('ligado','aviso'):'desligado');
   const b=$('#btnBypass');b.textContent=pt.virtual?'Desligar bypass da página':'Ligar bypass pela página';b.className=pt.virtual?'':'sec';
   $('#entradas').innerHTML=listaES(pt.entradas)+listaES(pt.saidas);
-  if(!opPreenchido){$('#formOp').semComunicacao.value=pt.cfg.liberarSemComunicacao?'1':'0';opPreenchido=true}
+  const op=$('#formOp').semComunicacao;op.disabled=!e.conta.admin;  // os outros só veem a regra
+  if(!opPreenchido||op.disabled){op.value=pt.cfg.liberarSemComunicacao?'1':'0';opPreenchido=true}
   desenharContas(e.contas)}
 
 // A lista só é redesenhada quando muda (os botões dela continuam funcionando entre uma consulta e outra).

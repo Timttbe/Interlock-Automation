@@ -5,8 +5,9 @@ seguindo o guia de padrões para projetos ESP32 (`PADROES-PROJETOS-ESP32.md`). A
 do repositório. Esta pasta é independente dela.
 
 O funcionamento das portas é o mesmo da v7 (ver o README da raiz, "System architecture"): a portaria
-decide quem abre, as portas conferem uma à outra, e sem notícia da outra porta vale a regra salva em
-Funcionamento (liberar ou bloquear).
+decide quem abre, as portas conferem uma à outra, e sem notícia de uma placa vale a regra "sem
+comunicação" (liberar ou bloquear). Ela é uma só: fica na página da portaria e as portas copiam.
+O padrão é bloquear.
 
 ## O que mudou da v7
 
@@ -28,6 +29,13 @@ Funcionamento (liberar ou bloquear).
   controlado com a memória fragmentada e botão BOOT para restaurar a rede e a senha.
 - **Firmware conferido:** a placa recusa firmware de outro modelo de placa e não aceita atualização com uma
   porta liberada, aberta ou em alarme.
+- **Regra "sem comunicação" única**, definida na portaria (só pelo admin) e copiada pelas portas, com o
+  padrão **bloquear**: sem rede, uma porta sem notícia da outra não abre. A saída de quem está entre as
+  portas fica com uma botoeira de emergência que corta o eletroímã por fora da placa (checklist de bancada).
+- **"Abrir" atrasado é recusado.** A porta só aceita o "abrir" da portaria se a portaria decidiu com um
+  estado dela de até 2 s atrás. A portaria segura a outra porta até a liberada mostrar, num estado novo, que
+  já resolveu aquele "abrir" ou que não o aceita mais, em vez de esperar um tempo fixo.
+- **Relé desligado no fim do tempo de abertura mesmo com o programa parado** (temporizador próprio).
 - **Cada build gera** `firmware.bin`, `firmware.factory.bin` e `release.txt`, com tamanho, folga e SHA-256.
 - **Testes no PC** das regras do intertravamento, dos registros da NVS e do diário. O simulador roda o
   firmware das 3 placas com os dois perfis.
@@ -106,14 +114,16 @@ contas. O diário continua.
 | Situação | O que acontece |
 |---|---|
 | Programa travado por 15 s | O watchdog reinicia a placa. Reiniciando, o relé desliga e a porta trava |
-| 4 reinícios seguidos por falha (erro no programa, watchdog ou queda de tensão) | Modo seguro: a placa não conversa com as outras, que a veem como sem comunicação e seguem a regra de Funcionamento. A página e o OTA continuam no ar. Sai pela página (Sistema) ou desligando da energia |
-| Firmware novo instável | Ele só é confirmado depois de 60 s ligado e com a rede no ar. Se a placa reiniciar antes disso, o bootloader volta ao anterior. Se em 5 min não houver rede, o próprio firmware volta |
+| 4 reinícios seguidos por falha (erro no programa, watchdog ou queda de tensão) | Modo seguro: a placa não conversa com as outras, que a veem como sem comunicação e seguem a regra "sem comunicação". A página e o OTA continuam no ar. Sai pela página (Sistema) ou desligando da energia |
+| Firmware novo instável | Ele só é confirmado depois de 60 s ligado e com a rede no ar (o Wi-Fi do prédio, se estiver configurado). Se a placa reiniciar antes disso, o bootloader volta ao anterior. Se em 5 min não houver rede, o próprio firmware volta. Se nem a volta funcionar, ele fica e o diário registra o erro |
 | Memória fragmentada (maior bloco livre abaixo de 8 KiB por 1 min) | Reinício controlado, nunca com porta liberada ou buzzer tocando |
 | Queda de tensão (brownout) | A placa reinicia, e o motivo aparece em Sistema e no diário. Confira a fonte |
 | Registro da NVS estragado | Aquele grupo (rede, funcionamento, papel ou segredos) volta ao padrão de fábrica, e o diário registra |
 | Lista de contas estragada | Não volta para a senha de fábrica, porque qualquer um na rede faria o primeiro acesso. A página fica bloqueada até alguém segurar o BOOT na placa. Na porta, a próxima cópia da portaria resolve sozinha |
 | Reinício pedido (página, rede nova, firmware novo, memória) com a porta liberada | Espera a porta travar, no máximo 2 min: o reinício não trava a porta no meio de uma passagem |
-| Portaria acabou de ligar | Ela só decide depois de ouvir a outra porta. Antes disso a porta nega, e a pessoa tenta de novo. Com a portaria no ar, a porta nunca decide sozinha |
+| Portaria acabou de ligar, ou o Wi-Fi dela acabou de voltar | Ela só decide depois de ouvir a outra porta (até 5 s). Antes disso a porta nega, e a pessoa tenta de novo. Com a portaria no ar, a porta nunca decide sozinha. Na porta vale o mesmo quando ela decide sem a portaria |
+| "Abrir" da portaria chega atrasado (rede lenta) | A porta recusa ("o comando chegou atrasado") e a pessoa tenta de novo: a portaria pode já ter liberado a outra porta |
+| Programa da porta parado com ela liberada | O temporizador desliga o relé no fim do tempo de abertura mesmo assim; o watchdog reinicia a placa em 15 s |
 
 ## Atualização pela rede (OTA)
 
@@ -135,7 +145,7 @@ o `firmware.map` num caminho com acento, como "Códigos". Os outros projetos da 
 | `firmware.factory.bin` | primeira gravação, no endereço `0x0` (bootloader, partições e firmware) |
 | `release.txt` | versão, carimbo, tamanho, uso do slot e SHA-256 |
 
-Na 8.0.0, o `firmware.bin` tem 1.080.128 bytes, 54,9% do slot de 1920 KiB. Acima de 90%, o build avisa.
+Na 8.0.0, o `firmware.bin` tem 1.084.448 bytes, 55,2% do slot de 1920 KiB. Acima de 90%, o build avisa.
 
 ## Testes
 
@@ -150,7 +160,7 @@ registro estragado, texto comprido, falha da flash, gravação que falha no meio
 Precisa de gcc e g++ no PATH (MSYS2/MinGW). O ambiente liga tudo estático (`scripts/testes_pc.py`) para
 não depender das DLLs do compilador.
 
-O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 22 cenários, e serve as
+O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 24 cenários, e serve as
 páginas para ver sem placa nenhuma.
 
 Antes de gravar nas placas: compile os dois ambientes, rode os testes, rode o simulador com os dois perfis
@@ -162,8 +172,11 @@ O que o PC não prova. Nenhum item foi testado com a v8 ainda. O que cada placa 
 projetos está no documento dela: [esp32-32e-2ch](docs/hardware/esp32-32e-2ch.md) e
 [esp32-devkit-4ch](docs/hardware/esp32-devkit-4ch.md).
 
-- [ ] **Saídas no boot:** com uma lâmpada no contato do relé, ligar a placa, apertar EN, restaurar pelo BOOT e
-      atualizar pela rede. O relé não pode dar pulso, e a porta fica travada o tempo todo.
+- [ ] **Saídas no boot:** com uma lâmpada no contato do relé, ligar a placa (também junto com a fonte do
+      eletroímã), apertar EN, restaurar pelo BOOT e atualizar pela rede. O relé não pode dar pulso, e a porta
+      fica travada o tempo todo.
+- [ ] **Botoeira de emergência:** em cada porta, apertada com a placa ligada e com a placa desligada, solta o
+      eletroímã (corta a alimentação dele por fora da placa) e a porta abre.
 - [ ] **Polaridade:** em repouso, o eletroímã fica energizado e a sinaleira apagada. Na portaria, os buzzers
       ficam calados.
 - [ ] **Queda de energia:** desligar e religar no meio de uma liberação. A porta volta travada, com o papel, o
@@ -173,7 +186,8 @@ projetos está no documento dela: [esp32-32e-2ch](docs/hardware/esp32-32e-2ch.md
 - [ ] **Brownout:** os dois relés ligando juntos com a fonte da obra, sem "queda de tensão" no último reinício.
 - [ ] **Wi-Fi:** sinal na página com a placa dentro da caixa, no lugar da instalação.
 - [ ] **Intertravamento com as 3 placas e o roteador da obra:** facial nas duas portas ao mesmo tempo; roteador
-      desligado com cada regra (liberar e bloquear); portaria desligada.
+      desligado com cada regra (liberar e bloquear), mudada na portaria e conferida na página das portas;
+      portaria desligada.
 - [ ] **OTA:** pela página e pelo ambiente `*-ota`; firmware de outro modelo é recusado. Com a porta liberada
       no fim do envio, a placa só reinicia depois que ela travar.
 - [ ] **Rollback:** um firmware que trava de propósito volta sozinho para o anterior.
@@ -216,17 +230,28 @@ na senha de fábrica, a lista de contas não vai para as portas.
 
 - A página e o OTA usam HTTP sem criptografia. Quem estiver na rede do prédio e conseguir escutar o tráfego
   vê senha e cookie. Por isso, as placas devem ficar numa rede só delas.
-- A regra "sem comunicação" vale por placa, e o padrão é liberar. O intertravamento só é garantido sem
-  rede com "Bloquear" nas duas portas e na portaria. Em modo seguro, a placa não avisa o próprio estado
-  às outras.
+- A regra "sem comunicação" é uma só, a da portaria, e o padrão é bloquear: sem rede, quem está entre as
+  portas sai pela botoeira de emergência. Com "Liberar", as duas portas podem abrir juntas sem rede. Cada
+  porta guarda a última regra que recebeu: mudada com uma porta fora do ar, ela só fica sabendo quando
+  voltar. Em modo seguro, a placa não avisa o próprio estado às outras.
+- O eletroímã não é supervisionado: a placa sabe do relé, não se o ímã tem energia. Com a botoeira de
+  emergência apertada, ou a fonte do ímã desligada, a página mostra "travando" com a porta solta. Um ímã
+  com contato de estado, ou um segundo contato na botoeira, ligado numa entrada livre resolveria (não feito).
+- As entradas são contato seco para o GND, sem supervisão do fio: o fio do sensor rompido parece porta
+  aberta (seguro), mas em curto parece porta fechada, e a chave do bypass em curto liga o bypass.
+  Resistores de fim de linha resolveriam (o sensor, no GPIO 32, pode ler isso; o GPIO 25 não, porque o
+  ADC2 não funciona com o Wi-Fi ligado).
+- Com o programa parado (página com um cliente lento, gravação na flash, OTA), a placa para de avisar o
+  estado, e as outras a veem sem comunicação depois de 5 s. O relé desliga no fim do tempo de abertura
+  mesmo assim, e o watchdog reinicia a placa em 15 s.
 - Sem a portaria, as duas portas decidem cada uma por si. Dois pedidos no mesmo instante podem liberar as
   duas, e uma delas trava de novo em milissegundos (cenários 10 e 18 do simulador). Se a porta já tiver
   sido aberta, ela fica como está.
 - A notícia de uma porta vale por 5 s. Se um aviso de "abri" se perder no Wi-Fi, a outra porta pode ser
   liberada com base num estado de até 5 s atrás.
-- O firmware novo se confirma com 60 s estável e com a rede no ar (Wi-Fi ou rede própria). Um defeito que
-  só quebre a comunicação entre as placas não volta sozinho, mas a página e o OTA continuam no ar para
-  corrigir.
+- O firmware novo se confirma com 60 s estável e com a rede no ar (o Wi-Fi do prédio; a rede própria só
+  numa placa sem Wi-Fi configurado). Um defeito que só quebre a comunicação entre as placas não volta
+  sozinho, mas a página e o OTA continuam no ar para corrigir.
 - Duas placas com o mesmo papel só geram um aviso (página e diário). O sistema não para por isso.
 
 **Secure Boot e criptografia da flash: não ligados na v8.** Os dois queimam eFuses de forma irreversível e
@@ -252,13 +277,17 @@ Mantenha as placas em caixa fechada e reavalie antes de uma produção em série
 |---|---|---|
 | 8.0.0 | Formato novo (registros com magic, versão 1 e CRC). Nada da v7 é aproveitado | Mudaram: grave pelo cabo, com erase |
 
+As 3 placas precisam da mesma versão: as mensagens entre elas mudaram durante a 8.0.0 (`ref`, `cmd`,
+`vel` e `sc`), antes de qualquer placa ir para campo. Mudar o protocolo depois disso pede subir o `ITL1`
+das mensagens, para placas de versões diferentes não se entenderem pela metade.
+
 Mudou o formato de um registro gravado? Suba a versão dele (`VERSAO_*` em `configuracao.cpp` e
 `contas.cpp`) e anote aqui. Ainda não há placas da v8 em campo, então não há migração: a placa volta ao
 padrão daquele grupo. Mudou a tabela de partições? Suba o MAJOR e anote que é pelo cabo.
 
 ## Changelog
 
-### 8.0.0 (2026-12-09)
+### 8.0.0 (2026-12-10)
 
 - O mesmo firmware serve para as 3 placas do mesmo modelo; o papel é escolhido na página.
 - Primeiro acesso obriga a trocar a senha de fábrica do admin e a da rede própria.
@@ -270,6 +299,12 @@ padrão daquele grupo. Mudou a tabela de partições? Suba o MAJOR e anote que �
 - Login travado por IP; a sessão acaba quando a senha da conta muda.
 - Modo seguro depois de 4 reinícios seguidos por falha.
 - A placa recusa firmware de outro modelo de placa.
+- Regra "sem comunicação" única, na portaria e só pelo admin, com o padrão bloquear; botoeira de emergência
+  no checklist.
+- A porta recusa o "abrir" atrasado da portaria, e a portaria solta a outra porta pelo estado novo da
+  liberada, não por um tempo fixo.
+- Relé desligado por um temporizador no fim do tempo de abertura, mesmo com o programa parado.
+- No perfil `esp32-devkit-4ch`, os buzzers da portaria passam para os GPIO 18 e 19.
 - Suporte à placa de 2 relés com fonte de 90-250 V AC.
 
 ## Estrutura

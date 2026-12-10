@@ -19,16 +19,11 @@ static const char CORPO_PORTA[] = R"HTML(
 </section>
 
 <section data-pagina="funcionamento" hidden>
-<div class="cabeca"><div><h1>Funcionamento</h1><p>Tempos e regra desta porta.</p></div></div>
+<div class="cabeca"><div><h1>Funcionamento</h1><p>Tempos desta porta.</p></div></div>
 <form class="card estreito" id="formOp">
 <label style="margin-top:0">Tempo de abertura (segundos)<input name="tempoAbertura" type="number" min="1" max="60" required></label>
 <label>Buzzer na portaria com a porta aberta há mais de (segundos)<input name="tempoAlarme" type="number" min="5" max="3600" required></label>
-<label>Sem a portaria e sem notícia da outra porta
-<select name="semComunicacao">
-<option value="1">Liberar mesmo assim (ninguém fica preso entre as portas)</option>
-<option value="0">Bloquear (esta porta só abre com notícia da outra)</option>
-</select></label>
-<div class="dica">Com a portaria fora do ar, mas a outra porta comunicando, as duas portas continuam se respeitando sozinhas. Para o intertravamento valer sempre, escolha Bloquear nas duas portas e na portaria.</div>
+<div class="dica">A regra para quando falta comunicação é definida na página da portaria e vale para as três placas. Com a portaria fora do ar, mas a outra porta comunicando, as duas portas continuam se respeitando sozinhas.</div>
 <button>Salvar</button>
 </form>
 </section>
@@ -60,12 +55,12 @@ function desenhar(e){
     linha('Portaria',p.portaria?pill('comunicando','ok'):pill('sem comunicação','perigo'))+
     linha('Bypass',p.portaria?(p.bypass?pill('LIGADO','aviso'):'desligado'):'desconhecido')+
     linha(o.nome,!o.comunicando?pill('sem comunicação','perigo'):o.aberta?pill('aberta','aviso'):o.liberada?pill('liberada','aviso'):pill('fechada','ok'))+
-    linha('Sem portaria e sem a outra porta',p.cfg.liberarSemComunicacao?'libera':'bloqueia');
+    linha('Sem comunicação (regra da portaria)',p.cfg.liberarSemComunicacao?'libera':'bloqueia');
   $('#entradas').innerHTML=listaES(p.entradas)+listaES(p.saidas);
   if(!opPreenchido){
     const f=$('#formOp');
     f.tempoAbertura.value=p.cfg.tempoAbertura;f.tempoAlarme.value=p.cfg.tempoAlarme;
-    f.semComunicacao.value=p.cfg.liberarSemComunicacao?'1':'0';opPreenchido=true}
+    opPreenchido=true}
   const c=e.contas;
   $('#contasInfo').innerHTML=linha('Cópia da portaria',c.total+' conta(s) · '+
     (c.atualizada?pill('atualizada','ok'):c.portariaConhecida?pill('atualizando...','aviso'):pill('portaria sem comunicação','perigo')))+

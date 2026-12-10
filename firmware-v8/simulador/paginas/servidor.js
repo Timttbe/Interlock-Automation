@@ -64,10 +64,11 @@ const novaPorta = () => ({
   comunicando: true, liberadaAte: 0, comBypass: false, origem: 'facial', abriuNaLiberacao: false,
   aberta: false, sensorEm: Date.now(), contSensor: 0, facialEm: Date.now(), contFacial: 0,
   alarme: false, pedidoAte: 0, resultado: null,
-  cfg: {tempoAbertura: 5, tempoAlarme: 60, liberarSemComunicacao: true},
+  cfg: {tempoAbertura: 5, tempoAlarme: 60},
 });
 const portas = {A: novaPorta(), B: novaPorta()};
-const portaria = {chave: false, chaveEm: Date.now(), contChave: 0, virtual: false, liberarSemComunicacao: true};
+// A regra "sem comunicação" é uma só, a da portaria; as portas copiam (porta.cpp, adotarRegra).
+const portaria = {chave: false, chaveEm: Date.now(), contChave: 0, virtual: false, liberarSemComunicacao: false};
 const bypass = () => portaria.chave || portaria.virtual;
 
 // As contas da portaria, que as portas copiam (aqui, as 3 placas usam a mesma lista).
@@ -88,7 +89,7 @@ const logoH = fs.readFileSync(path.join(RAIZ, 'src', 'logo.h'), 'utf8');
 const logo = nome => Buffer.from(logoH.match(new RegExp(nome + '\\[\\] = \\{([^}]*)\\}'))[1].split(',').map(s => s.trim()).filter(Boolean).map(s => parseInt(s, 16)));
 const LOGOS = {'/logo-claro.png': logo('LOGO_CLARO'), '/logo-escuro.png': logo('LOGO_ESCURO')};
 
-reg(`Portaria ligou. Firmware ${FW} (${CARIMBO}), placa esp32-32e-2ch, boot ${BOOT}. Último reinício: ligou na energia`);
+reg(`Portaria ligou: ligou na energia. Firmware ${FW} (${CARIMBO}), placa esp32-32e-2ch, boot ${BOOT}`);
 reg('Porta A encontrada na rede (192.168.0.51)');
 reg('Porta B encontrada na rede (192.168.0.52)');
 
@@ -270,7 +271,7 @@ function jsonPorta(conta, L) {
       saida('Relé do eletroímã', 16, s.liberada, 'ligado (ímã solto)', 'desligado (ímã travando)'),
       saida('Relé da sinaleira', 17, s.liberada, 'ligado (acesa)', 'desligado (apagada)'),
     ],
-    cfg: p.cfg,
+    cfg: {...p.cfg, liberarSemComunicacao: portaria.liberarSemComunicacao},
   };
   return e;
 }
@@ -430,21 +431,20 @@ function servir(qual, pagina, json) {
       enviar(200, {ok: true, msg: ligar ? 'Bypass da página ligado' : 'Bypass da página desligado'});
     } else if (url === '/api/operacao' && placa !== nova) {
       const a = await corpo(req);
-      const regra = a.get('semComunicacao') !== '0';
       // Como o firmware: uma linha por campo que mudou, com o valor de antes e o novo.
       const mudanca = (oque, antes, depois) => antes !== depois && reg(`Funcionamento (${conta.nome}): ${oque} ${antes} → ${depois}`);
       if (L) {
         const abertura = Number(a.get('tempoAbertura')), alarme = Number(a.get('tempoAlarme'));
         if (!(abertura >= 1 && abertura <= 60)) return enviar(400, {ok: false, erro: 'Tempo de abertura: de 1 a 60 segundos.'});
         if (!(alarme >= 5 && alarme <= 3600)) return enviar(400, {ok: false, erro: 'Tempo do alarme: de 5 a 3600 segundos.'});
-        const c = portas[L].cfg, t = r => (r ? 'libera' : 'bloqueia');
+        const c = portas[L].cfg;
         mudanca('abertura', `${c.tempoAbertura} s`, `${abertura} s`);
         mudanca('alarme', `${c.tempoAlarme} s`, `${alarme} s`);
-        mudanca('sem comunicação', t(c.liberarSemComunicacao), t(regra));
-        Object.assign(c, {tempoAbertura: abertura, tempoAlarme: alarme, liberarSemComunicacao: regra});
+        Object.assign(c, {tempoAbertura: abertura, tempoAlarme: alarme});
       } else {
-        const t = r => (r ? 'libera a outra' : 'bloqueia a outra');
-        mudanca('porta sem comunicação', t(portaria.liberarSemComunicacao), t(regra));
+        if (!conta.admin) return enviar(403, {ok: false, erro: 'Só o admin pode fazer isso.'});
+        const regra = a.get('semComunicacao') !== '0', t = r => (r ? 'libera' : 'bloqueia');
+        mudanca('sem comunicação', t(portaria.liberarSemComunicacao), t(regra));
         portaria.liberarSemComunicacao = regra;
       }
       enviar(200, {ok: true, msg: 'Salvo. Já está valendo.'});

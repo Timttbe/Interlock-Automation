@@ -30,8 +30,10 @@ struct PortaNaPortaria {
   uint32_t restanteMs = 0, abertaHaS = 0;
   char modo = 'I';
   Origem origem = Origem::DESCONHECIDA;
-  bool emLiberacao = false;  // a portaria liberou e a porta ainda não confirmou
-  unsigned long emLiberacaoDesde = 0;
+  bool emLiberacao = false;  // a portaria liberou e a porta ainda pode aceitar (porteiro.cpp, tratarEstadoPorta)
+  uint32_t reservaId = 0;    // pedido ou comando dessa liberação
+  uint32_t reservaRef = 0;   // seq da porta em que ela se baseou
+  unsigned long reservaEm = 0;
   bool buzzer = false;
   ResultadoComando resultado;
 };

@@ -668,7 +668,7 @@ $('#listaRedes').onclick=ev=>{const b=ev.target.closest('button[data-ssid]');if(
 $('#formFirmware').onsubmit=ev=>{
   ev.preventDefault();
   const arq=ev.target.firmware.files[0];
-  if(!arq||!E||!confirm('Gravar "'+arq.name+'" em '+E.nome+'? Durante a gravação a placa fica parada (porta travada, buzzers desligados) e no fim reinicia.'))return;
+  if(!arq||!E||!confirm('Gravar "'+arq.name+'" em '+E.nome+'? A placa continua funcionando durante a gravação e reinicia no fim, com a porta travada.'))return;
   const x=new XMLHttpRequest(),fd=new FormData(),p=$('#progresso');
   fd.append('firmware',arq,arq.name);p.hidden=false;p.value=0;
   x.upload.onprogress=e=>{if(e.lengthComputable)p.value=100*e.loaded/e.total};

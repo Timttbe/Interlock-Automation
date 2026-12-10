@@ -59,10 +59,20 @@ void conferirFirmwareNovo() {
                      estado == ESP_OTA_IMG_PENDING_VERIFY;
 }
 
+// Rede que confirma um firmware novo. Com Wi-Fi configurado, só ele: a rede própria liga sozinha
+// depois de AP_SEM_WIFI_MS sem Wi-Fi e confirmaria um firmware que não conecta mais no roteador.
+bool redeConfirma() { return cfgRede.ssid[0] ? wifiConectado() : redePropriaLigada(); }
+
+// Reiniciar (ou voltar o firmware) com a porta liberada a travaria no meio da passagem: espera ela
+// travar, no máximo ESPERA_REINICIO_MAX_MS desde 'desde'.
+bool podeReiniciar(unsigned long desde, unsigned long agora) {
+  return !portaLiberada() || agora - desde >= ESPERA_REINICIO_MAX_MS;
+}
+
 void ficouEstavel(unsigned long agora) {
   estavel = true;
   rtcBoots = 0;  // o próximo reinício começa a contar do zero; bootsSeguidos fica para a página
-  if (firmwarePendente && (wifiConectado() || redePropriaLigada())) {
+  if (firmwarePendente && redeConfirma()) {
     if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
       firmwarePendente = false;
       registrar("Firmware %s confirmado: ficou %lu s estável com a rede no ar", FW_VERSAO, agora / 1000);
@@ -120,20 +130,21 @@ void iniciarSistema() {
   cfg.timeout_ms = WATCHDOG_S * 1000;
   cfg.idle_core_mask = 0;
   cfg.trigger_panic = true;
-  esp_task_wdt_reconfigure(&cfg);
+  if (esp_task_wdt_reconfigure(&cfg) != ESP_OK) registrar("ERRO: não consegui configurar o watchdog");
   enableLoopWDT();
 }
 
 void atualizarSistema(unsigned long agora) {
   if (!jaIniciou && agora >= INICIANDO_MS) jaIniciou = true;
   if (!estavel && agora >= ESTAVEL_MS) ficouEstavel(agora);
-  if (estavel && firmwarePendente && (wifiConectado() || redePropriaLigada())) ficouEstavel(agora);
-  // Como no reinício agendado: com a porta liberada, espera ela travar, no máximo ESPERA_REINICIO_MAX_MS.
-  if (firmwarePendente && agora >= CONFIRMAR_ATE_MS && !reiniciar &&
-      (!portaLiberada() || agora >= CONFIRMAR_ATE_MS + ESPERA_REINICIO_MAX_MS)) {
+  if (estavel && firmwarePendente && redeConfirma()) ficouEstavel(agora);
+  if (firmwarePendente && agora >= CONFIRMAR_ATE_MS && !reiniciar && podeReiniciar(CONFIRMAR_ATE_MS, agora)) {
     registrar("Firmware novo não confirmou a rede em %lu s: voltando para o anterior", CONFIRMAR_ATE_MS / 1000);
     colocarEmEstadoSeguro();
-    esp_ota_mark_app_invalid_rollback_and_reboot();
+    esp_err_t erro = esp_ota_mark_app_invalid_rollback_and_reboot();  // só volta daqui se falhar
+    // Sem isto tentaria de novo a cada volta do laço, travando a porta e calando o buzzer toda vez.
+    firmwarePendente = false;
+    registrar("ERRO: não consegui voltar para o firmware anterior (%s): este continua", esp_err_to_name(erro));
   }
   supervisionarMemoria(agora);
 
@@ -174,7 +185,7 @@ void atualizarSistema(unsigned long agora) {
 
   if (reiniciar && agora - reiniciarPedidoEm >= 1500) {
     // Conferido na hora de reiniciar, não só ao agendar: a porta pode ter sido liberada no meio.
-    if (portaLiberada() && agora - reiniciarPedidoEm < ESPERA_REINICIO_MAX_MS) {
+    if (!podeReiniciar(reiniciarPedidoEm, agora)) {
       if (!avisouEsperaReinicio) registrar("Reinício esperando a porta travar");
       avisouEsperaReinicio = true;
     } else {
@@ -207,9 +218,10 @@ const char* motivoDoReinicio() {
   }
 }
 
-bool iniciando() { return !jaIniciou && millis() < INICIANDO_MS; }
+// Logo depois de ligar, ou de o Wi-Fi voltar, a placa ainda não ouviu as outras (as notícias de antes
+// venceram).
+bool iniciando() { return (!jaIniciou && millis() < INICIANDO_MS) || wifiRecemConectado(); }
 bool modoSeguro() { return seguro; }
-bool firmwareAguardandoConfirmacao() { return firmwarePendente; }
 
 void sairDoModoSeguro() {
   rtcBoots = 0;

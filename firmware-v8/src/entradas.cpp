@@ -30,6 +30,10 @@ void Saida::iniciar() {
   ligar(false);
 }
 
+void Saida::cortar() const {
+  if (pino_ >= 0) gpio_set_level(static_cast<gpio_num_t>(pino_), nivelDesligado());
+}
+
 void Saida::ligar(bool ligada) {
   ligada_ = ligada;
   if (pino_ < 0) return;

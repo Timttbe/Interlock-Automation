@@ -43,7 +43,7 @@ simulador a reinicia (cenários 13, 14 e 20).
 | 8 | Portaria desligada: as portas se respeitam sozinhas |
 | 9 | Portaria acabou de cair: nega até ela ser dada como fora |
 | 10 | Sem portaria, facial nas duas no mesmo instante: uma trava de novo em milissegundos |
-| 11, 12 | Wi-Fi caiu em todas, regras "liberar" e "bloquear" |
+| 11, 12 | Wi-Fi caiu em todas, regras "liberar" e "bloquear" (mudada só na portaria: as portas copiam) |
 | 13 | Portaria reinicia no meio do uso: logo depois de ligar ela só decide se já ouviu a outra porta, e a porta nunca decide sozinha com ela no ar |
 | 14 | Ataque: mensagem "abrir" gravada e reenviada, alterada, e depois de a porta reiniciar |
 | 15 | Porta forçada e sensor com fio rompido |
@@ -53,6 +53,8 @@ simulador a reinicia (cenários 13, 14 e 20).
 | 19 | Botão da portaria contra o facial da outra porta, com 10% de perda |
 | 20 | Contas criadas e apagadas na portaria chegam às portas, inclusive a que estava fora da rede; com o admin da portaria na senha de fábrica (primeiro acesso, botão BOOT), a lista não vai |
 | 21 | Ataque: o "abrir" gravado da porta A e entregue na porta B é descartado (o destino vai na parte assinada) |
+| 22 | "Abrir" da portaria preso na rede: a portaria segura a B até a A mostrar que não o aceita mais, e quando ele chega atrasado a A recusa |
+| 23 | Regra "liberar" com só os estados da A se perdendo: o pedido da A chega, e a portaria segura a B enquanto a A ainda pode aceitar |
 
 A assinatura das mensagens no simulador é um hash simples (`stubs/mbedtls/md.h`), não o HMAC-SHA256
 da placa: o que se testa é que mensagem alterada ou repetida é recusada.
@@ -81,8 +83,8 @@ Para subir em outras portas (por exemplo, com o servidor da v7 rodando nas de ci
 `node simulador/paginas/servidor.js 8481` sobe a portaria na 8481 e as outras nas seguintes.
 
 O servidor responde como o firmware, com as mesmas regras do intertravamento: as portas começam
-fechadas, liberam, contam o tempo, travam de novo e bloqueiam a outra enquanto isso. Valem os tempos e
-as regras salvos em Funcionamento. O que na vida real é físico fica no quadro **Simulação**, no menu
+fechadas, liberam, contam o tempo, travam de novo e bloqueiam a outra enquanto isso. Valem os tempos
+salvos em Funcionamento de cada porta e a regra "sem comunicação" da portaria. O que na vida real é físico fica no quadro **Simulação**, no menu
 lateral, que só existe neste servidor:
 
 | Botão | O que simula |

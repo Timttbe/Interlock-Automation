@@ -14,6 +14,7 @@ char ssidRedePropria[24];
 bool conectadoAntes = false;
 unsigned long semWifiDesde = 0;
 unsigned long conectadoDesde = 0;
+bool recemConectado = false;  // conectou há menos de INICIANDO_MS (sistema.cpp, iniciando)
 unsigned long ultimaTentativa = 0;
 unsigned long ultimaConferencia = 0;  // da rede própria
 bool apLigado = false;
@@ -110,6 +111,7 @@ void atualizarWifi(unsigned long agora) {
   bool conectado = WiFi.status() == WL_CONNECTED;
   if (conectado && !conectadoAntes) {
     conectadoDesde = agora;
+    recemConectado = true;
     canal = WiFi.channel();
     registrar("Wi-Fi conectado em \"%s\": IP %s, sinal %d dBm, canal %u", cfgRede.ssid,
               WiFi.localIP().toString().c_str(), WiFi.RSSI(), canal);
@@ -124,6 +126,8 @@ void atualizarWifi(unsigned long agora) {
     registrar("Wi-Fi caiu");
   }
   conectadoAntes = conectado;
+  // Apaga de vez: comparar o tempo a cada consulta voltaria a dar "recém" quando o millis() desse a volta.
+  if (recemConectado && (!conectado || agora - conectadoDesde >= INICIANDO_MS)) recemConectado = false;
 
   // Sem conexão: tenta de novo, para sempre. Cada tentativa procura o roteador em todos os canais,
   // e nesses ~2 s a rede própria fica instável: com alguém usando ela, tenta com menos frequência.
@@ -151,6 +155,7 @@ void atualizarWifi(unsigned long agora) {
 }
 
 bool wifiConectado() { return WiFi.status() == WL_CONNECTED; }
+bool wifiRecemConectado() { return recemConectado; }
 bool redePropriaLigada() { return apLigado; }
 uint8_t clientesRedePropria() { return apLigado ? WiFi.softAPgetStationNum() : 0; }
 IPAddress ipRedePropria() { return ipAP; }

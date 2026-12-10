@@ -17,6 +17,7 @@ const char* textoMotivo(Motivo m) {
     case Motivo::INICIANDO: return "placa acabou de ligar, aguarde alguns segundos";
     case Motivo::SEM_RESPOSTA: return "a porta não respondeu";
     case Motivo::PORTARIA_SEM_RESPOSTA: return "a portaria não respondeu, tente de novo";
+    case Motivo::COMANDO_ATRASADO: return "o comando chegou atrasado, tente de novo";
     case Motivo::DESCONHECIDO: break;
   }
   return "motivo desconhecido (firmwares de versões diferentes?)";

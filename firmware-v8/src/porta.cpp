@@ -12,10 +12,13 @@
 // A portaria também pode mandar abrir (botões e página dela).
 //
 // Depois de liberada, a porta trava de novo quando o tempo de abertura acaba ou, antes disso,
-// quando ela abre e fecha (TRAVAR_AO_FECHAR). Aberta por mais que o tempo de alarme, avisa a
-// portaria, que liga o buzzer até a porta fechar.
+// quando ela abre e fecha (TRAVAR_AO_FECHAR). Um temporizador desliga os relés no fim do tempo mesmo
+// se o laço estiver parado. O "abrir" da portaria só vale se ela decidiu com um estado recente desta
+// porta (ref, PRAZO_LIBERACAO_MS): um comando atrasado na rede é recusado. Aberta por mais que o
+// tempo de alarme, avisa a portaria, que liga o buzzer até a porta fechar.
 
 #include "porta.h"
+#include <esp_timer.h>
 #include "config.h"
 #include "configuracao.h"
 #include "contas.h"
@@ -46,6 +49,7 @@ struct {
   Origem origem = Origem::DESCONHECIDA;
   unsigned long inicio = 0, ultimoEnvio = 0;
 } pedido;
+uint32_t resolvido = 0;  // último pedido ou comando que esta porta resolveu (aceitou ou recusou)
 
 // Último estado recebido da outra porta e da portaria
 struct {
@@ -57,6 +61,20 @@ struct {
   Noticia noticia;
   bool bypass = false;
 } infoPortaria;
+
+// Trava de reserva: no fim do tempo de abertura desliga os relés mesmo com o laço parado (servidor
+// web esperando um cliente lento, gravação na flash). Roda na tarefa do esp_timer e só desliga; quando
+// o laço voltar, ele vê o tempo acabado e trava de vez.
+esp_timer_handle_t temporizador = nullptr;
+volatile unsigned long fimDaLiberacao = 0;
+
+// shortcut: se este disparo coincidir (microssegundos) com uma liberação nova, ela fica sem o relé, com
+// a porta travada (falha segura) até a pessoa tentar de novo; reafirmar os relés no laço resolveria.
+void cortarNoFim(void*) {
+  if (static_cast<long>(millis() - fimDaLiberacao) < 0) return;  // liberação renovada depois de armar
+  ima.cortar();
+  sinaleira.cortar();
+}
 
 RespostaGuardada respostaLiberar;  // último LIBERAR da portaria
 AgendaEstado agenda;
@@ -95,8 +113,13 @@ void liberar(Origem origem, bool comBypass, unsigned long agora) {
   est.comBypass = comBypass;
   est.origem = origem;
   abriuNaLiberacao = sensor.ativa();  // se já estava aberta, trava assim que fechar
+  fimDaLiberacao = agora + est.duracaoMs;  // antes de ligar: um disparo antigo não corta esta liberação
   ima.ligar(true);
   sinaleira.ligar(true);
+  if (temporizador) {
+    esp_timer_stop(temporizador);
+    esp_timer_start_once(temporizador, est.duracaoMs * 1000ULL);
+  }
   agenda.mudou();
   registrar("%s (%s%s)", renovacao ? "Liberação renovada" : "Porta liberada", textoOrigem(origem),
             comBypass ? ", bypass" : "");
@@ -133,13 +156,12 @@ Motivo vetoLocal(bool comBypass, unsigned long agora) {
   return Motivo::LIBERADO;
 }
 
-// Portaria sem comunicação: decide com o que sabe da outra porta.
+// Portaria sem comunicação (então também sem notícia do bypass): decide com o que sabe da outra porta.
 void decidirSemPortaria(Origem origem, unsigned long agora) {
   Motivo m = iniciando() ? Motivo::INICIANDO
-                         : decidirAbertura(visaoOutra(agora), false, bypassConhecido(agora),
-                                           cfgOperacao.liberarSemComunicacao);
+                         : decidirAbertura(visaoOutra(agora), false, false, cfgOperacao.liberarSemComunicacao);
   bool ok = motivoLibera(m);
-  if (ok) liberar(origem, m == Motivo::LIBERADO_BYPASS, agora);
+  if (ok) liberar(origem, false, agora);
   anotarResultado(ok, m, origem, false, agora);
 }
 
@@ -152,15 +174,26 @@ void enviarPedido(unsigned long agora) {
 void avisarEstado(unsigned long agora, bool direto) {
   char dados[112];
   unsigned long abertaHaS = sensor.ativa() ? (agora - sensor.mudouEm()) / 1000 : 0;
-  snprintf(dados, sizeof(dados), "lib=%d;abe=%d;alm=%d;rest=%lu;ha=%lu;lbp=%d;ori=%c;modo=%c", est.liberada,
-           sensor.ativa(), est.alarme, restanteLiberacaoMs(agora), abertaHaS, est.comBypass,
-           codigoOrigem(est.origem), est.modo);
+  // Com estes dois a portaria sabe quando pode soltar a outra porta (porteiro.cpp, tratarEstadoPorta):
+  // cmd = o último pedido ou comando que esta porta já resolveu, e este estado já mostra o resultado;
+  // vel = esta porta não aceita mais comando baseado em mensagens dela até esse seq (tratarLiberar).
+  snprintf(dados, sizeof(dados), "lib=%d;abe=%d;alm=%d;rest=%lu;ha=%lu;lbp=%d;ori=%c;modo=%c;cmd=%lu;vel=%lu",
+           est.liberada, sensor.ativa(), est.alarme, restanteLiberacaoMs(agora), abertaHaS, est.comBypass,
+           codigoOrigem(est.origem), est.modo, static_cast<unsigned long>(resolvido),
+           static_cast<unsigned long>(seqVencido(PRAZO_LIBERACAO_MS, agora)));
   enviarEstado(dados, direto);
 }
 
 // Resposta da portaria a um pedido desta porta.
+void resolver(uint32_t id) {
+  resolvido = id;
+  agenda.mudou();  // a portaria espera este estado para soltar a outra porta
+}
+
 void tratarResposta(const char* dados, unsigned long agora) {
-  if (!pedido.ativo || campoId(dados) != pedido.id) return;  // resposta atrasada de um pedido já resolvido
+  // Resposta de um pedido já resolvido, ou que chegou depois do prazo (antes de atualizar() encerrar
+  // o pedido): a portaria pode já ter soltado a outra porta.
+  if (!pedido.ativo || campoId(dados) != pedido.id || agora - pedido.inicio >= PRAZO_PEDIDO_MS) return;
   pedido.ativo = false;
   bool ok = campoLogico(dados, "ok");
   Motivo motivo = campoMotivo(dados);
@@ -174,6 +207,7 @@ void tratarResposta(const char* dados, unsigned long agora) {
   }
   if (ok) liberar(pedido.origem, comBypass, agora);
   anotarResultado(ok, motivo, pedido.origem, true, agora);
+  resolver(pedido.id);
 }
 
 // A portaria mandou abrir (botão ou página da portaria).
@@ -182,11 +216,26 @@ void tratarLiberar(const char* dados, unsigned long agora) {
   if (id == 0 || respostaLiberar.repetida(Papel::PORTEIRO, id)) return;
   bool comBypass = campoLogico(dados, "byp");
   Origem origem = campoOrigem(dados);
-  Motivo motivo = vetoLocal(comBypass, agora);
+  // ref: a mensagem desta porta mais nova que a portaria tinha ao decidir. Se ela saiu daqui há mais
+  // de PRAZO_LIBERACAO_MS, o comando chegou tarde: a portaria pode já ter soltado a outra porta.
+  Motivo motivo = seqRecente(campoSemSinal(dados, "ref"), PRAZO_LIBERACAO_MS, agora) ? vetoLocal(comBypass, agora)
+                                                                                    : Motivo::COMANDO_ATRASADO;
   bool ok = motivoLibera(motivo);
   if (ok) liberar(origem, comBypass, agora);
   respostaLiberar.responder(Papel::PORTEIRO, id, motivo);
   anotarResultado(ok, motivo, origem, true, agora);
+  resolver(id);
+}
+
+// A regra "sem comunicação" é a da portaria e vem no estado dela. Fica gravada para valer também
+// quando a portaria sumir; se a gravação falhar, vale até reiniciar, e a portaria manda de novo.
+void adotarRegra(const char* dados) {
+  long sc = campoNumero(dados, "sc", -1);
+  if (sc < 0 || (sc == 1) == cfgOperacao.liberarSemComunicacao) return;
+  cfgOperacao.liberarSemComunicacao = sc == 1;
+  bool gravou = salvarOperacao();
+  registrar("Regra sem comunicação recebida da portaria: %s%s", sc == 1 ? "liberar" : "bloquear",
+            gravou ? "" : " (ERRO: não consegui gravar na flash)");
 }
 
 }  // namespace
@@ -207,12 +256,18 @@ void pedirAbertura(Origem origem, unsigned long agora) {
 void iniciar() {
   ima.iniciar();  // relés desligados antes de qualquer outra coisa: porta travada
   sinaleira.iniciar();
+  esp_timer_create_args_t args = {};
+  args.callback = cortarNoFim;
+  args.name = "fimLiberacao";
+  if (esp_timer_create(&args, &temporizador) != ESP_OK) temporizador = nullptr;  // segue sem a reserva
   sensor.iniciar();
   facial.iniciar();
   botao.iniciar();
 }
 
 void atualizar(unsigned long agora) {
+  infoOutra.noticia.atualizar(agora);
+  infoPortaria.noticia.atualizar(agora);
   if (facial.atualizar(agora) && facial.ativa()) pedirAbertura(Origem::FACIAL, agora);
   if (botao.atualizar(agora) && botao.ativa()) pedirAbertura(Origem::BOTAO, agora);
 
@@ -239,13 +294,16 @@ void atualizar(unsigned long agora) {
     registrar("ALARME: porta aberta há mais de %u s", cfgOperacao.tempoAlarmeS);
   }
 
-  if (est.liberada && deveCancelarLiberacao(souA(), sensor.ativa(), est.comBypass, visaoOutra(agora))) {
+  // Com o bypass ligado as duas podem ficar liberadas, mesmo a que foi liberada antes dele.
+  if (est.liberada && !bypassConhecido(agora) &&
+      deveCancelarLiberacao(souA(), sensor.ativa(), est.comBypass, visaoOutra(agora))) {
     travar("a outra porta também foi liberada ao mesmo tempo (conflito resolvido)");
   }
 
   if (pedido.ativo) {
     if (agora - pedido.inicio >= PRAZO_PEDIDO_MS) {
       pedido.ativo = false;
+      resolver(pedido.id);  // daqui em diante a resposta da portaria é ignorada
       if (portariaComunicando(agora)) {
         // A portaria está no ar (avisou o estado há pouco) e só a resposta não veio. Decidir
         // sozinha agora poderia liberar junto com uma porta que ela acabou de liberar e cujo
@@ -280,6 +338,7 @@ void tratarMensagem(Papel origem, char tipo, const char* dados, unsigned long ag
     } else if (origem == Papel::PORTEIRO) {
       infoPortaria.noticia.chegou(agora);
       infoPortaria.bypass = campoLogico(dados, "byp");
+      adotarRegra(dados);
       char versao[12];
       if (campoTexto(dados, "ctv", versao, sizeof(versao))) versaoContasDaPortaria(strtoul(versao, nullptr, 16), agora);
     }

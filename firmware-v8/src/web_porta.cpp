@@ -40,8 +40,7 @@ void tratarOperacao() {
   }
   ConfigOperacao anterior = cfgOperacao;
   cfgOperacao.tempoAberturaS = abertura;
-  cfgOperacao.tempoAlarmeS = alarme;
-  cfgOperacao.liberarSemComunicacao = servidor.arg("semComunicacao") != "0";
+  cfgOperacao.tempoAlarmeS = alarme;  // a regra "sem comunicação" vem da portaria (porta.cpp)
   if (!salvarOperacao()) {
     cfgOperacao = anterior;
     return responderErro("Não consegui gravar na flash. Nada mudou.");
@@ -50,8 +49,6 @@ void tratarOperacao() {
                    String(cfgOperacao.tempoAberturaS) + " s");
   registrarMudanca("Funcionamento", usuario, "alarme", String(anterior.tempoAlarmeS) + " s",
                    String(cfgOperacao.tempoAlarmeS) + " s");
-  registrarMudanca("Funcionamento", usuario, "sem comunicação", anterior.liberarSemComunicacao ? "libera" : "bloqueia",
-                   cfgOperacao.liberarSemComunicacao ? "libera" : "bloqueia");
   responderOk("Salvo. Já está valendo.");
 }
 

@@ -82,18 +82,18 @@ void tratarBypass() {
   responderOk(ligar ? "Bypass da página ligado" : "Bypass da página desligado");
 }
 
+// A regra vale para as três placas: só o admin muda.
 void tratarOperacao() {
   String usuario;
-  if (!exigirLogin(&usuario)) return;
+  if (!exigirAdmin(&usuario)) return;
   ConfigOperacao anterior = cfgOperacao;
   cfgOperacao.liberarSemComunicacao = servidor.arg("semComunicacao") != "0";
   if (!salvarOperacao()) {
     cfgOperacao = anterior;
     return responderErro("Não consegui gravar na flash. Nada mudou.");
   }
-  registrarMudanca("Funcionamento", usuario, "porta sem comunicação",
-                   anterior.liberarSemComunicacao ? "libera a outra" : "bloqueia a outra",
-                   cfgOperacao.liberarSemComunicacao ? "libera a outra" : "bloqueia a outra");
+  registrarMudanca("Funcionamento", usuario, "sem comunicação", anterior.liberarSemComunicacao ? "libera" : "bloqueia",
+                   cfgOperacao.liberarSemComunicacao ? "libera" : "bloqueia");
   responderOk("Salvo. Já está valendo.");
 }
 

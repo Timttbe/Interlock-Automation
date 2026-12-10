@@ -77,6 +77,7 @@ void test_quem_libera() {
 void test_motivo_vindo_da_rede() {
   confere(Motivo::OUTRA_ABERTA, motivoDoNumero(4));
   confere(Motivo::PORTARIA_SEM_RESPOSTA, motivoDoNumero(11));
+  confere(Motivo::COMANDO_ATRASADO, motivoDoNumero(12));
   confere(Motivo::DESCONHECIDO, motivoDoNumero(-1));
   confere(Motivo::DESCONHECIDO, motivoDoNumero(MOTIVO_MAXIMO + 1));
 }

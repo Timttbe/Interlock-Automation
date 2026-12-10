@@ -25,5 +25,4 @@ bool iniciando();
 
 bool modoSeguro();
 void sairDoModoSeguro();  // zera o contador e reinicia normal
-bool firmwareAguardandoConfirmacao();
 void sistemaJson(JsonEscritor& j);  // memória, boots, modo seguro e firmware, para /api/estado

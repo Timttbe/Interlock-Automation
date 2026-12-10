@@ -47,22 +47,25 @@ uint32_t versaoDaPortaria = 0;
 bool pediu = false;
 unsigned long ultimoPedido = 0;
 
-void resumir(const char* senha, const uint8_t* sal, uint8_t* resumo) {
-  mbedtls_pkcs5_pbkdf2_hmac_ext(MBEDTLS_MD_SHA256, reinterpret_cast<const unsigned char*>(senha), strlen(senha), sal,
-                                TAM_SAL, ITERACOES, TAM_RESUMO, resumo);
+// false = sem memória para o PBKDF2 (nada foi calculado).
+bool resumir(const char* senha, const uint8_t* sal, uint8_t* resumo) {
+  return mbedtls_pkcs5_pbkdf2_hmac_ext(MBEDTLS_MD_SHA256, reinterpret_cast<const unsigned char*>(senha), strlen(senha),
+                                       sal, TAM_SAL, ITERACOES, TAM_RESUMO, resumo) == 0;
 }
 
-void preencher(Conta& c, const char* nome, Nivel nivel, const char* senha) {
-  char copia[TAM_NOME_MAX + 1];
-  strlcpy(copia, nome, sizeof(copia));  // na troca de senha, nome é o c.nome que o memset vai apagar
-  memset(&c, 0, sizeof(c));
-  strlcpy(c.nome, copia, sizeof(c.nome));
-  c.nivel = static_cast<uint8_t>(nivel);
+// Monta numa cópia e só troca no fim: sem memória para o resumo, a conta fica como estava.
+bool preencher(Conta& c, const char* nome, Nivel nivel, const char* senha) {
+  Conta nova;
+  memset(&nova, 0, sizeof(nova));
+  strlcpy(nova.nome, nome, sizeof(nova.nome));
+  nova.nivel = static_cast<uint8_t>(nivel);
   for (size_t i = 0; i < TAM_SAL; i += 4) {
     uint32_t r = esp_random();
-    memcpy(c.sal + i, &r, 4);
+    memcpy(nova.sal + i, &r, 4);
   }
-  resumir(senha, c.sal, c.resumo);
+  if (!resumir(senha, nova.sal, nova.resumo)) return false;
+  memcpy(&c, &nova, sizeof(c));
+  return true;
 }
 
 // Compara sem parar na primeira diferença (não revela pelo tempo quanto do resumo bate).
@@ -116,8 +119,7 @@ bool salvar() {
 // A senha confere com o resumo da conta (o tempo não revela quanto do resumo bate).
 bool senhaDaConta(const Conta& c, const char* senha) {
   uint8_t resumo[TAM_RESUMO];
-  resumir(senha, c.sal, resumo);
-  return iguais(resumo, c.resumo, TAM_RESUMO);
+  return resumir(senha, c.sal, resumo) && iguais(resumo, c.resumo, TAM_RESUMO);  // sem memória: não confere
 }
 
 void conferirAdminDeFabrica() { adminDeFabrica = senhaDaConta(contas[0], SENHA_FABRICA); }
@@ -144,6 +146,7 @@ ListaContas& copiaDaLista() {
 }
 
 const char* const ERRO_FLASH = "Não consegui gravar na flash. Nada mudou.";
+const char* const ERRO_MEMORIA = "Falta memória na placa agora. Nada mudou: tente de novo.";
 
 String erroNoNome(const String& nome) {
   if (nome.length() == 0 || nome.length() > TAM_NOME_MAX) return F("O nome precisa ter de 1 a 20 caracteres.");
@@ -157,15 +160,19 @@ String erroNoNome(const String& nome) {
 
 // Cifra (ou decifra: é a mesma operação) o sal e o resumo de uma conta que vai para as portas,
 // com uma sequência tirada da chave do grupo. A versão entra na sequência, então ela nunca se repete.
-void cifrar(uint8_t* segredo, uint32_t versaoLista, uint8_t indice) {
+// false = sem memória para o HMAC: o segredo não pode sair nem ser aceito.
+bool cifrar(uint8_t* segredo, uint32_t versaoLista, uint8_t indice) {
   for (uint8_t bloco = 0; bloco * 32 < TAM_SEGREDO; bloco++) {
     char rotulo[40];
     int n = snprintf(rotulo, sizeof(rotulo), "contas|%08x|%u|%u", static_cast<unsigned>(versaoLista), indice, bloco);
     uint8_t sequencia[32];
-    mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), reinterpret_cast<const uint8_t*>(chaveGrupo()),
-                    strlen(chaveGrupo()), reinterpret_cast<const uint8_t*>(rotulo), n, sequencia);
+    if (mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), reinterpret_cast<const uint8_t*>(chaveGrupo()),
+                        strlen(chaveGrupo()), reinterpret_cast<const uint8_t*>(rotulo), n, sequencia) != 0) {
+      return false;
+    }
     for (size_t i = 0; i < 32 && bloco * 32 + i < TAM_SEGREDO; i++) segredo[bloco * 32 + i] ^= sequencia[i];
   }
+  return true;
 }
 
 int valorHexa(char c) {
@@ -247,7 +254,8 @@ String criarConta(const String& nome, const String& senha, const String& quem) {
   if (procurar(nome.c_str()) >= 0) return F("Já existe uma conta com esse nome.");
   if (totalContas >= MAX_CONTAS) return F("Limite de contas atingido: apague uma antes.");
   const ListaContas& anterior = copiaDaLista();
-  preencher(contas[totalContas++], nome.c_str(), Nivel::USUARIO, senha.c_str());
+  if (!preencher(contas[totalContas], nome.c_str(), Nivel::USUARIO, senha.c_str())) return ERRO_MEMORIA;
+  totalContas++;
   if (!mudou(anterior)) return ERRO_FLASH;
   registrar("Conta criada (%s): %s", quem.c_str(), nome.c_str());
   return String();
@@ -271,7 +279,7 @@ String definirSenha(const String& nome, const String& senha, const String& quem)
   int i = procurar(nome.c_str());
   if (i < 0) return F("Conta não encontrada.");
   const ListaContas& anterior = copiaDaLista();
-  preencher(contas[i], contas[i].nome, static_cast<Nivel>(contas[i].nivel), senha.c_str());
+  if (!preencher(contas[i], contas[i].nome, static_cast<Nivel>(contas[i].nivel), senha.c_str())) return ERRO_MEMORIA;
   if (!mudou(anterior)) return ERRO_FLASH;
   registrar("Senha trocada (%s): %s", quem.c_str(), nome.c_str());
   return String();
@@ -327,7 +335,7 @@ String contasParaMensagem() {
     uint8_t segredo[TAM_SEGREDO];
     memcpy(segredo, contas[i].sal, TAM_SAL);
     memcpy(segredo + TAM_SAL, contas[i].resumo, TAM_RESUMO);
-    cifrar(segredo, versao, i);
+    if (!cifrar(segredo, versao, i)) return String();  // vazia: a porta recusa
     if (i) s += ',';
     s += contas[i].nome;
     s += ':';
@@ -347,15 +355,14 @@ void versaoContasDaPortaria(uint32_t versaoAnunciada, unsigned long agora) {
   if (versaoAnunciada == versao || (pediu && agora - ultimoPedido < INTERVALO_PEDIDO_MS)) return;
   pediu = true;
   ultimoPedido = agora;
-  char dados[16];
-  snprintf(dados, sizeof(dados), "v=%08x", static_cast<unsigned>(versao));
-  enviarPara(Papel::PORTEIRO, MSG_PEDIR_CONTAS, dados);
+  enviarPara(Papel::PORTEIRO, MSG_PEDIR_CONTAS, String());
 }
 
 bool contasDaMensagem(const char* dados) {
   char texto[12];
   if (!campoTexto(dados, "v", texto, sizeof(texto))) return false;
   uint32_t versaoLista = strtoul(texto, nullptr, 16);
+  if (versaoLista == 0) return false;  // lista bloqueada da portaria (registro estragado): fica a cópia de antes
   long quantas = campoNumero(dados, "n", 0);
   const char* p = strstr(dados, ";c=");
   if (!p || quantas < 1 || quantas > MAX_CONTAS) return false;
@@ -380,7 +387,7 @@ bool contasDaMensagem(const char* dados) {
       segredo[b] = alto << 4 | baixo;
       p += 2;
     }
-    cifrar(segredo, versaoLista, lidas);
+    if (!cifrar(segredo, versaoLista, lidas)) return false;
     memcpy(c.sal, segredo, TAM_SAL);
     memcpy(c.resumo, segredo + TAM_SAL, TAM_RESUMO);
     lidas++;

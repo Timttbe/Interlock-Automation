@@ -59,13 +59,20 @@ class AgendaEstado {
 
 // Quando chegou o último ESTADO de outra placa.
 struct Noticia {
-  bool recebida = false;
+  bool recebida = false;  // já chegou algum
+  bool vencida = false;   // passou de SEM_COMUNICACAO_MS (atualizar)
   unsigned long em = 0;
   void chegou(unsigned long agora) {
     recebida = true;
+    vencida = false;
     em = agora;
   }
-  bool recente(unsigned long agora) const { return recebida && agora - em < SEM_COMUNICACAO_MS; }
+  // A cada volta do laço: sem isso, 49,7 dias depois da última notícia o millis() dá a volta e ela
+  // pareceria recente de novo.
+  void atualizar(unsigned long agora) {
+    if (agora - em >= SEM_COMUNICACAO_MS) vencida = true;
+  }
+  bool recente(unsigned long agora) const { return recebida && !vencida && agora - em < SEM_COMUNICACAO_MS; }
 };
 
 // Resposta a um PEDIDO ou LIBERAR ("id=..;ok=..;mot=..;byp=.."). Quem pediu repete até a
@@ -89,3 +96,9 @@ Origem campoOrigem(const char* dados);                   // campo "ori"
 Motivo campoMotivo(const char* dados);                   // campo "mot"
 uint32_t campoId(const char* dados);                     // campo "id" (sem sinal); 0 se não tiver
 uint32_t novoId();                                       // id aleatório para PEDIDO/LIBERAR (nunca 0)
+uint32_t campoSemSinal(const char* dados, const char* chave);  // 0 se não tiver
+
+// Seq das mensagens que esta placa mandou: todas até o devolvido saíram há prazoMs ou mais.
+uint32_t seqVencido(unsigned long prazoMs, unsigned long agora);
+bool seqRecente(uint32_t seq, unsigned long prazoMs, unsigned long agora);  // saiu daqui há menos de prazoMs
+uint32_t ultimoSeqDe(Papel p);  // maior seq aceito dessa placa, na sessão atual dela

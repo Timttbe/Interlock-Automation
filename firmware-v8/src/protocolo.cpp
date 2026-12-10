@@ -65,6 +65,9 @@ unsigned long ultimoAvisoConflito = 0;
 // meio de outro, então um de cada basta (um pacote recebido pode responder com um envio).
 char entrada[TAM_MAX + 1];
 char saida[TAM_MAX + 1];
+// Quando saiu cada uma das últimas mensagens desta placa, pelo seq (seqVencido).
+constexpr uint32_t REGISTRO_ENVIOS = 128;
+unsigned long enviadaEm[REGISTRO_ENVIOS];
 
 uint32_t sortearNaoZero() {
   uint32_t n;
@@ -77,16 +80,20 @@ uint32_t sortearNaoZero() {
 // O que vai no eco para a placa i: o desafio dela, ou o desta placa no próprio lugar.
 uint32_t eco(uint8_t i) { return i == indice(meuPapel()) ? meuDesafio : pares[i].sessao.desafioVisto; }
 
-void assinar(const char* texto, size_t tamanho, char* saidaHex) {
+// Sem memória para o HMAC devolve false: nada sai assinado e nada é aceito.
+bool assinar(const char* texto, size_t tamanho, char* saidaHex) {
   static const char HEXA[] = "0123456789abcdef";
   uint8_t mac[32];
-  mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), reinterpret_cast<const uint8_t*>(chaveGrupo()),
-                  strlen(chaveGrupo()), reinterpret_cast<const uint8_t*>(texto), tamanho, mac);
+  if (mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), reinterpret_cast<const uint8_t*>(chaveGrupo()),
+                      strlen(chaveGrupo()), reinterpret_cast<const uint8_t*>(texto), tamanho, mac) != 0) {
+    return false;
+  }
   for (size_t i = 0; i < BYTES_ASSINATURA; i++) {
     saidaHex[2 * i] = HEXA[mac[i] >> 4];
     saidaHex[2 * i + 1] = HEXA[mac[i] & 0x0F];
   }
   saidaHex[TAM_ASSINATURA] = 0;
+  return true;
 }
 
 // Compara sem parar na primeira diferença (não revela pelo tempo quantos caracteres batem).
@@ -98,12 +105,12 @@ bool iguais(const char* a, const char* b, size_t n) {
 
 size_t montar(char* buf, size_t capacidade, char tipo, const char* dados) {
   meuSeq++;
+  enviadaEm[meuSeq % REGISTRO_ENVIOS] = millis();
   int n = snprintf(buf, capacidade, "ITL1|%u|%c|%08x|%u|%08x,%08x,%08x|%c|%s|", static_cast<unsigned>(cfgRede.grupo),
                    codigoPapel(meuPapel()), static_cast<unsigned>(minhaSessao), static_cast<unsigned>(meuSeq),
                    static_cast<unsigned>(eco(0)), static_cast<unsigned>(eco(1)), static_cast<unsigned>(eco(2)), tipo,
                    dados);
-  if (n <= 0 || static_cast<size_t>(n) + TAM_ASSINATURA + 1 > capacidade) return 0;
-  assinar(buf, n, buf + n);
+  if (n <= 0 || static_cast<size_t>(n) + TAM_ASSINATURA + 1 > capacidade || !assinar(buf, n, buf + n)) return 0;
   return n + TAM_ASSINATURA;
 }
 
@@ -155,7 +162,7 @@ void processar(char* msg, const IPAddress& de, unsigned long agora) {
   char* barra = strrchr(msg, '|');
   if (!barra || strlen(barra + 1) != TAM_ASSINATURA) return;
   char esperada[TAM_ASSINATURA + 1];
-  assinar(msg, barra + 1 - msg, esperada);
+  if (!assinar(msg, barra + 1 - msg, esperada)) return;
   if (!iguais(esperada, barra + 1, TAM_ASSINATURA)) {
     recusar(de);
     return;
@@ -262,14 +269,28 @@ void atualizarProtocolo(unsigned long agora) {
   }
 }
 
-bool parOnline(Papel p) {
-  const Par& par = pares[indice(p)];
-  return p != meuPapel() && par.sessao.sessao != 0 && millis() - par.info.ultimoContato < SEM_COMUNICACAO_MS;
-}
+// 'online' sai em atualizarProtocolo depois de SEM_COMUNICACAO_MS e não volta quando o millis() dá a volta.
+bool parOnline(Papel p) { return p != meuPapel() && pares[indice(p)].online; }
 
 const InfoPar& infoPar(Papel p) { return pares[indice(p)].info; }
 uint32_t mensagensRecusadas() { return recusadas; }
 const char* conflitoDePapel() { return conflito; }
+
+uint32_t seqVencido(unsigned long prazoMs, unsigned long agora) {
+  uint32_t s = meuSeq;
+  // As mensagens saem em ordem: se uma saiu há prazoMs ou mais, as anteriores também. A diferença
+  // com sinal não conta como velha uma mensagem enviada nesta volta do laço, depois de 'agora'.
+  for (uint32_t k = 0; k < REGISTRO_ENVIOS && s; k++, s--) {
+    if (static_cast<long>(agora - enviadaEm[s % REGISTRO_ENVIOS]) >= static_cast<long>(prazoMs)) return s;
+  }
+  return s;  // as que já saíram do registro contam como vencidas
+}
+
+bool seqRecente(uint32_t seq, unsigned long prazoMs, unsigned long agora) {
+  return seq <= meuSeq && seq > seqVencido(prazoMs, agora);
+}
+
+uint32_t ultimoSeqDe(Papel p) { return pares[indice(p)].sessao.ultimoSeq; }
 
 void enviarPara(Papel destino, char tipo, const String& dados) {
   String completo = String("para=") + codigoPapel(destino) + ";" + dados;
@@ -366,17 +387,13 @@ void RespostaGuardada::responder(Papel destino, uint32_t id, Motivo motivo) {
   enviarPara(destino, MSG_RESPOSTA, texto_);
 }
 
-uint32_t campoId(const char* dados) {
+uint32_t campoSemSinal(const char* dados, const char* chave) {
   char v[16];
-  uint32_t id;
-  if (!campoTexto(dados, "id", v, sizeof(v)) || !lerNumero(v, 10, id)) return 0;
-  return id;
+  uint32_t n;
+  if (!campoTexto(dados, chave, v, sizeof(v)) || !lerNumero(v, 10, n)) return 0;
+  return n;
 }
 
-uint32_t novoId() {
-  uint32_t id;
-  do {
-    id = esp_random();
-  } while (id == 0);
-  return id;
-}
+uint32_t campoId(const char* dados) { return campoSemSinal(dados, "id"); }
+
+uint32_t novoId() { return sortearNaoZero(); }

@@ -12,7 +12,7 @@
 //
 // Quem decide é a portaria (um só árbitro, então dois pedidos quase simultâneos nunca liberam as
 // duas portas). Sem a portaria, cada porta decide com o que sabe da outra; se nem da outra ela
-// tem notícia, vale a regra "sem comunicação" (liberar ou bloquear), configurável na página.
+// tem notícia, vale a regra "sem comunicação" (liberar ou bloquear), definida na página da portaria.
 
 #include <stdint.h>
 
@@ -38,8 +38,9 @@ enum class Motivo : uint8_t {
   SEM_RESPOSTA = 9,
   DESCONHECIDO = 10,
   PORTARIA_SEM_RESPOSTA = 11,
+  COMANDO_ATRASADO = 12,
 };
-constexpr long MOTIVO_MAXIMO = 11;
+constexpr long MOTIVO_MAXIMO = 12;
 
 // Quem pediu a abertura. Os códigos vão nas mensagens entre as placas.
 enum class Origem : uint8_t { FACIAL, BOTAO, PAGINA_PORTA, BOTAO_PORTARIA, PAGINA_PORTARIA, DESCONHECIDA };

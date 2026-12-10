@@ -37,6 +37,8 @@ class Saida {
   // Deixa a saída desligada, sem pulso: o nível de desligado é escrito antes do pino virar saída.
   void iniciar();
   void ligar(bool ligada);
+  // Só o nível de desligado no pino, sem mexer no estado: pode ser chamada de outra tarefa (porta.cpp).
+  void cortar() const;
   bool ligada() const { return ligada_; }
   int8_t pino() const { return pino_; }
 
