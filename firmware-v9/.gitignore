@@ -1,0 +1,16 @@
+# Gerados pelo build. O build em si fica fora do projeto (build_dir no platformio.ini), mas o
+# pioarduino escreve o sdkconfig.defaults aqui a cada build com custom_sdkconfig ("DO NOT EDIT").
+.pio/
+.dummy/
+managed_components/
+dependencies.lock
+sdkconfig.defaults
+sdkconfig.*
+__pycache__/
+
+# Páginas montadas pelo servidor de teste (simulador/paginas/montar.js)
+simulador/paginas/*.html
+
+# Arquivos da extensão PlatformIO do VS Code. Ela reescreve este .gitignore ao montar o IntelliSense:
+# se ele aparecer modificado, volte com "git checkout -- firmware-v9/.gitignore".
+.vscode/

@@ -1,0 +1,102 @@
+// Uma placa simulada: o firmware real inteiro dentro do namespace INSTANCIA.
+#define JUNTA2(a, b) a##b
+#define JUNTA(a, b) JUNTA2(a, b)
+// O papel e a chave do grupo vêm de SIMULADOR_PAPEL e SIMULADOR_CHAVE (dev_*.cpp), como se o
+// primeiro acesso já tivesse sido feito na página (configuracao.cpp).
+namespace INSTANCIA {
+#include "proj/src/crc32.cpp"
+#include "proj/src/registro_nvs.cpp"
+#include "proj/src/papel.cpp"
+#include "proj/src/intertravamento.cpp"
+#include "proj/src/sessao.cpp"
+#include "proj/src/entradas.cpp"
+#include "proj/src/json.cpp"
+#include "proj/src/diario.cpp"
+#include "proj/src/registro.cpp"
+#include "proj/src/configuracao.cpp"
+#include "proj/src/sistema.cpp"
+#include "proj/src/protocolo.cpp"
+#include "proj/src/contas.cpp"
+#include "proj/src/porta.cpp"
+#include "proj/src/porteiro.cpp"
+#include "proj/src/logica.cpp"
+#include "proj/src/main.cpp"
+// diario_esp32.cpp: a partição "logs" é a memória do PC (stubs/flash_sim.h). Como na flash, gravar
+// só muda bits de 1 para 0, e apagar volta o setor inteiro para 0xFF.
+class MemoriaSim : public MemoriaDiario {
+ public:
+  size_t tamanho() const override { return flashDoDiario().size(); }
+  bool ler(size_t e, void* d, size_t n) override {
+    if (e + n > tamanho()) return false;
+    memcpy(d, flashDoDiario().data() + e, n);
+    return true;
+  }
+  bool gravar(size_t e, const void* d, size_t n) override {
+    if (e + n > tamanho()) return false;
+    const uint8_t* b = static_cast<const uint8_t*>(d);
+    for (size_t i = 0; i < n; i++) flashDoDiario()[e + i] &= b[i];
+    return true;
+  }
+  bool apagarSetor(size_t e) override {
+    if (e % TAM_SETOR_DIARIO || e + TAM_SETOR_DIARIO > tamanho()) return false;
+    memset(flashDoDiario().data() + e, 0xFF, TAM_SETOR_DIARIO);
+    return true;
+  }
+};
+MemoriaDiario* abrirMemoriaDoDiario() {
+  static MemoriaSim memoria;
+  return &memoria;
+}
+// web_porta.cpp / web_porteiro.cpp: sem página no simulador
+namespace porta {
+void json(JsonEscritor&, unsigned long) {}
+void registrarRotas(WebServer&) {}
+}  // namespace porta
+namespace portaria {
+void json(JsonEscritor&, unsigned long) {}
+void registrarRotas(WebServer&) {}
+}  // namespace portaria
+// rede_wifi.h: o Wi-Fi é controlado pelo simulador
+void iniciarWifi() {}
+bool wifiConectado() { return sim::host()->wifiConectado(sim::dispositivo()); }
+// A janela de "recém conectado" igual à do rede_wifi.cpp (iniciando, em sistema.cpp).
+bool simConectadoAntes = false, simRecemConectado = false;
+unsigned long simConectadoDesde = 0;
+void atualizarWifi(unsigned long agora) {
+  bool conectado = wifiConectado();
+  if (conectado && !simConectadoAntes) {
+    simConectadoDesde = agora;
+    simRecemConectado = true;
+  }
+  simConectadoAntes = conectado;
+  if (simRecemConectado && (!conectado || agora - simConectadoDesde >= INICIANDO_MS)) simRecemConectado = false;
+}
+bool wifiRecemConectado() { return simRecemConectado; }
+bool redePropriaLigada() { return false; }
+uint8_t clientesRedePropria() { return 0; }
+IPAddress ipRedePropria() { return IPAddress(192, 168, 4, 1); }
+const char* nomeHost() { return "sim"; }
+const char* nomeRedePropria() { return "sim"; }
+// web.h: sem página no simulador
+void iniciarWeb() {}
+void atualizarWeb() {}
+}  // namespace INSTANCIA
+void JUNTA(INSTANCIA, _setup)() { INSTANCIA::setup(); }
+void JUNTA(INSTANCIA, _loop)() { INSTANCIA::loop(); }
+void JUNTA(INSTANCIA, _regra)(int liberar) { INSTANCIA::cfgOperacao.liberarSemComunicacao = liberar != 0; }
+// Contas, para o cenário de cópia da portaria para as portas
+bool JUNTA(INSTANCIA, _criarConta)(const char* nome, const char* senha) {
+  return INSTANCIA::criarConta(nome, senha, "simulador").isEmpty();
+}
+bool JUNTA(INSTANCIA, _apagarConta)(const char* nome) { return INSTANCIA::apagarConta(nome, "simulador").isEmpty(); }
+bool JUNTA(INSTANCIA, _definirSenha)(const char* nome, const char* senha) {
+  return INSTANCIA::definirSenha(nome, senha, "simulador").isEmpty();
+}
+void JUNTA(INSTANCIA, _restaurarAdmin)() { INSTANCIA::restaurarSenhaAdmin(); }  // botão BOOT (só as contas)
+bool JUNTA(INSTANCIA, _conferirSenha)(const char* nome, const char* senha) {
+  INSTANCIA::Nivel nivel;
+  return INSTANCIA::conferirSenha(nome, senha, nivel);
+}
+uint32_t JUNTA(INSTANCIA, _versaoContas)() { return INSTANCIA::versaoContas(); }
+// Botão do bypass na página da portaria
+void JUNTA(INSTANCIA, _bypassPagina)(int ligar) { INSTANCIA::portaria::definirBypassDaPagina(ligar != 0, "simulador"); }
