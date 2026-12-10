@@ -24,6 +24,7 @@ uint8_t clientesAP = 0;
 bool erroAPAvisado = false;
 unsigned long ultimoErroAP = 0;
 constexpr uint8_t CANAL_INICIAL = 1;
+constexpr char PAIS_WIFI[] = "BR";  // canais 1 a 13 (Anatel); outro país, outro código
 constexpr unsigned long INTERVALO_BUSCA_MS = 550;
 constexpr unsigned long PRAZO_ASSOCIACAO_MS = 3000;
 uint8_t canal = CANAL_INICIAL;
@@ -33,6 +34,7 @@ bool buscando = false;
 bool associando = false;
 unsigned long inicioAssociacao = 0;
 unsigned long ultimoAjusteCanal = 0;
+bool erroCanalAvisado = false;
 IPAddress ipAP(192, 168, 4, 1);
 bool horaPedida = false;
 
@@ -90,10 +92,11 @@ void fixarCanal(unsigned long agora) {
   if (esp_wifi_get_channel(&atual, &secundario) == ESP_OK && atual == canal) return;
   if (agora - ultimoAjusteCanal < 500) return;
   ultimoAjusteCanal = agora;
-  // Não se pode forçar o canal com clientes associados à rede própria.
-  if (apLigado) desligarRedePropria();
+  // O IDF só proíbe trocar o canal com clientes na rede própria (esp_wifi.h); sem eles, ela vai junto.
+  if (apLigado && WiFi.softAPgetStationNum() > 0) desligarRedePropria();
   esp_err_t erro = esp_wifi_set_channel(canal, WIFI_SECOND_CHAN_NONE);
-  if (erro != ESP_OK) registrar("Wi-Fi: falha ao fixar canal %u (%s)", canal, esp_err_to_name(erro));
+  if (erro != ESP_OK && !erroCanalAvisado) registrar("Wi-Fi: falha ao fixar canal %u (%s)", canal, esp_err_to_name(erro));
+  erroCanalAvisado = erro != ESP_OK;  // um aviso por sequência de falhas (a cada 500 ms tomaria o registro)
 }
 
 void guardarCanal(uint8_t novo) {
@@ -111,6 +114,11 @@ void buscarRoteador(unsigned long agora) {
     // A associação determina o canal, mesmo se o DHCP ainda não deu um IP.
     associando = false;
     guardarCanal(ap.primary);
+    // Associada e sem IP (DHCP do roteador fora): como na 8.0.3, recomeça a cada INTERVALO_RECONEXAO_MS.
+    if (WiFi.status() != WL_CONNECTED && agora - ultimaTentativa >= INTERVALO_RECONEXAO_MS) {
+      esp_wifi_disconnect();
+      ultimaTentativa = agora;
+    }
     return;
   }
   if (associando) {
@@ -150,7 +158,11 @@ void buscarRoteador(unsigned long agora) {
   wifi_country_t pais = {};
   if (esp_wifi_get_country(&pais) != ESP_OK || pais.nchan == 0) return;
   if (proximoCanal < pais.schan || proximoCanal >= pais.schan + pais.nchan) proximoCanal = pais.schan;
+  // Sem resposta do roteador em 30 ms (o normal com ele fora) volta ao canal: menos tempo surda ao ESP-NOW.
+  // O mínimo volta ao padrão do Arduino para a busca de redes da página.
+  WiFi.setScanActiveMinTime(30);
   buscando = WiFi.scanNetworks(true, true, false, 120, proximoCanal++, cfgRede.ssid) == WIFI_SCAN_RUNNING;
+  WiFi.setScanActiveMinTime(100);
 }
 
 }  // namespace
@@ -174,6 +186,10 @@ void iniciarWifi() {
   WiFi.setAutoReconnect(false);  // a reconexão é feita em atualizarWifi(), com intervalo
   WiFi.setHostname(host);        // precisa vir antes do WiFi.mode()
   WiFi.mode(WIFI_STA);
+  // Brasil, canais 1 a 13. O padrão ("01" com 802.11d) só usa 12 e 13 conectado a um roteador que os anuncia:
+  // sem ele, a busca e o ESP-NOW não chegariam a um roteador nesses canais.
+  esp_err_t erroPais = esp_wifi_set_country_code(PAIS_WIFI, false);
+  if (erroPais != ESP_OK) registrar("Wi-Fi: país %s recusado (%s)", PAIS_WIFI, esp_err_to_name(erroPais));
   WiFi.setSleep(false);  // sem economia de energia: menos atraso e nenhuma mensagem perdida
 
   semWifiDesde = ultimaTentativa = millis();
@@ -182,7 +198,7 @@ void iniciarWifi() {
     Preferences p;
     if (p.begin("itl8", true)) {
       uint8_t salvo = p.getUChar("canal", CANAL_INICIAL);
-      if (salvo >= 1 && salvo <= 14) canal = salvo;
+      if (salvo >= 1 && salvo <= 13) canal = salvo;
     }
     proximoCanal = canal;
     ultimoAjusteCanal = semWifiDesde - 500;
@@ -215,6 +231,7 @@ void atualizarWifi(unsigned long agora) {
   } else if (!conectado && conectadoAntes) {
     semWifiDesde = agora;
     ultimaTentativa = agora - INTERVALO_RECONEXAO_MS + 1000;  // primeira tentativa já daqui a 1 s
+    proximoCanal = canal;  // numa queda curta o roteador segue no mesmo canal: a busca começa por ele
     registrar("Wi-Fi caiu");
   }
   conectadoAntes = conectado;

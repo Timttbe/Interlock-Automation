@@ -10,7 +10,8 @@
 namespace {
 
 constexpr unsigned long VALIDADE_MS = 250;
-constexpr unsigned long PRAZO_CALLBACK_MS = 750;
+constexpr unsigned long PRAZO_CALLBACK_MS = 250;  // um broadcast confirma em poucos ms; sobra a sondagem de 120 ms
+constexpr unsigned long AVISO_MS = 3600000UL;  // avisos repetidos: um por hora (o registro guarda ~1000 eventos)
 constexpr unsigned long TENTATIVA_MS = 5000;
 constexpr unsigned PROFUNDIDADE = 12;
 constexpr uint8_t BROADCAST_NOW[] = {255, 255, 255, 255, 255, 255};
@@ -28,8 +29,8 @@ std::atomic<bool> enviando{false};
 std::atomic<uint32_t> perdasNow{0};
 bool ativoNow = false;
 bool tentouNow = false;
-unsigned long tentativaNow = 0, envioNow = 0, avisoNow = 0;
-bool avisouNow = false;
+unsigned long tentativaNow = 0, envioNow = 0, avisoNow = 0, perdasAvisadasEm = 0;
+bool avisouNow = false, iniciouNow = false, avisouPerdas = false;
 
 void recebeuNow(const esp_now_recv_info_t* info, const uint8_t* dados, int n) {
   if (!info || !info->rx_ctrl || n <= 0 || n > static_cast<int>(TAM_ESP_NOW)) return;
@@ -74,12 +75,13 @@ void iniciarNow(unsigned long agora) {
   }
   ativoNow = erro == ESP_OK;
   if (ativoNow) {
-    registrar("ESP-NOW iniciado");
+    if (!iniciouNow || avisouNow) registrar("ESP-NOW iniciado");  // o reinício depois de um envio sem confirmação, não
+    iniciouNow = true;
     avisouNow = false;
-  } else if (!avisouNow || agora - avisoNow >= 60000) {
+  } else if (!avisouNow || agora - avisoNow >= AVISO_MS) {
     avisouNow = true;
     avisoNow = agora;
-    registrar("ESP-NOW indisponível (%s); nova tentativa em 5 s", esp_err_to_name(erro));
+    registrar("ESP-NOW indisponível (%s); tenta de novo a cada 5 s", esp_err_to_name(erro));
   }
 }
 
@@ -97,15 +99,17 @@ void atualizarEspNow(unsigned long agora) {
     if (!tentouNow || agora - tentativaNow >= TENTATIVA_MS) iniciarNow(agora);
     return;
   }
-  if (agora - avisoNow >= 60000 && perdasNow.load()) {
-    avisoNow = agora;
+  // Um quadro velho na fila (laço parado mais de 250 ms) é comum com a página aberta: soma e avisa por hora.
+  if (perdasNow.load() && (!avisouPerdas || agora - perdasAvisadasEm >= AVISO_MS)) {
+    avisouPerdas = true;
+    perdasAvisadasEm = agora;
     registrar("ESP-NOW: %lu quadros perdidos localmente", static_cast<unsigned long>(perdasNow.exchange(0)));
   }
   if (enviando) {
     if (agora - envioNow < PRAZO_CALLBACK_MS) return;
     ++perdasNow;
     pararNow();
-    tentativaNow = agora;
+    tentouNow = false;  // reinicia já na próxima volta: 5 s sem ESP-NOW passaria do "sem comunicação"
     return;
   }
 

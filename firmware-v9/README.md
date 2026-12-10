@@ -168,7 +168,7 @@ registro estragado, texto comprido, falha da flash, gravação que falha no meio
 Precisa de gcc e g++ no PATH (MSYS2/MinGW). O ambiente liga tudo estático (`scripts/testes_pc.py`) para
 não depender das DLLs do compilador.
 
-O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 35 cenários, e serve as
+O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 36 cenários, e serve as
 páginas para ver sem placa nenhuma.
 
 Antes de gravar nas placas: compile os dois ambientes, rode os testes, rode o simulador com os dois perfis
@@ -240,12 +240,16 @@ caminho é descartada pela anti-repetição. Com o roteador fora do ar, as placa
 portaria continua mandando. A lista de contas, a página e o OTA seguem só pela rede do roteador.
 - Use um único ponto de acesso de 2,4 GHz por intertravamento (o ESP-NOW anda no canal dele).
 - Sem o roteador, cada placa fica no último canal em que se conectou (gravado na NVS; canal 1 antes da primeira
-  conexão) e procura o roteador um canal por vez, cada 0,55 s, por 120 ms. Nesses 120 ms ela não ouve as
-  outras; os comandos são repetidos e passam.
+  conexão) e procura o roteador um canal por vez, cada 0,55 s: 30 ms sem resposta (até 120 ms se ele
+  responder). Nesse tempo ela não ouve as outras; os comandos são repetidos e passam. Depois de uma queda, a
+  procura começa pelo canal em que estava.
+- País do Wi-Fi: Brasil, canais 1 a 13 (antes, sem o roteador, só 1 a 11). Para outro país, mude PAIS_WIFI em
+  rede_wifi.cpp.
 - Se o roteador voltar em outro canal, cada placa muda quando o encontra. Na troca, podem faltar estados por
   alguns segundos, e vale a regra "sem comunicação".
 - Sem o roteador, "Procurar redes" na página fica desligado (digite o nome da rede): as duas procuras se
-  atrapalhariam. Durante o corte, a página da portaria abre pela rede própria dela, no mesmo canal.
+  atrapalhariam. Durante o corte, a página da portaria abre pela rede própria dela, no mesmo canal (a
+  rede própria só é desligada para trocar de canal se tiver alguém conectado).
 - Uma placa da 8.0.x junto com placas da 9.0.0 conversa só por UDP (ela não tem ESP-NOW).
 
 **Limites conhecidos.**
@@ -361,6 +365,15 @@ Revisão do Codex das correções acima:
 - Páginas: resposta cortada não conta como sucesso; o bloco do buzzer mostra junto quem toca e quem está sem
   notícia; o aviso de reiniciar a portaria diz o que acontece com as portas; o passo 2 do primeiro acesso só
   fica pronto conectado na rede salva.
+
+Revisão do Kiro (Opus) do ESP-NOW:
+- A cópia UDP que chega depois da do ESP-NOW (o roteador segura broadcast) ensina o IP de novo. Antes, o IP
+  sumia em 5 s e todo o UDP, até a lista de contas, ia por broadcast (cenário 35 falha sem).
+- Canais 12 e 13 sem o roteador (país BR); canal salvo só de 1 a 13; a busca recomeça pelo canal do roteador.
+- Sem confirmação de envio em 250 ms, o ESP-NOW reinicia na hora (antes, 5,75 s parado).
+- Associada sem IP por 15 s: desconecta e procura de novo, como na 8.0.3.
+- Registro: perdas do ESP-NOW, falha de canal e mensagem com outra chave (outro Interlock no alcance) avisam
+  no máximo uma vez por hora ou por sequência, em vez de a cada minuto: o registro guarda uns 1000 eventos.
 
 Achados de uma revisão da 8.0.3 (Codex, Kiro, simulador), conferidos no código:
 - Bypass desligado volta a valer na hora, também para as portas liberadas com ele: com as duas liberadas e

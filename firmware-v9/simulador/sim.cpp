@@ -1167,6 +1167,26 @@ void cenarioBotaoDuasVezes() {
   confere(maiorSobreposicao == 0, "nunca as duas destravadas juntas");
 }
 
+void cenarioIpComEspNowNaFrente() {
+  titulo("ESP-NOW chegando sempre antes do UDP: as placas seguem sabendo o IP uma da outra (UDP direto)");
+  latMin = 20;  // o roteador segura o broadcast (celular em economia de energia); o ESP-NOW chega antes
+  latMax = 30;
+  reiniciarTudo();
+  rodar(12000);  // bem mais que os 5 s sem UDP novo que apagam o IP
+  gravar = true;
+  acionar(PORTARIA, BOTAO_A);
+  rodar(300);
+  gravar = false;
+  auto direto = [](int de, int para, const char* tipo) {
+    return std::any_of(gravados.begin(), gravados.end(), [&](const Pacote& p) {
+      return p.origemIp == ipDe(de) && p.destinoIp == ipDe(para) && p.dados.find(tipo) != std::string::npos;
+    });
+  };
+  confere(liberada(PA), "a portaria libera a A");
+  confere(direto(PORTARIA, PA, "|L|"), "o 'abrir' vai por UDP direto para a A, não por broadcast");
+  confere(direto(PA, PORTARIA, "|R|"), "a resposta da A vai por UDP direto para a portaria");
+}
+
 int main(int argc, char** argv) {
   // simulador <n> [-v]: roda o cenário n (placas recém-ligadas); sem n, mostra quantos são.
   void (*cenarios[])() = {
@@ -1178,7 +1198,8 @@ int main(int argc, char** argv) {
       cenarioBotaoPortariaContraFacial, cenarioContas, cenarioDestino, cenarioComandoAtrasado, cenarioEstadoPerdido,
       cenarioBypassDesliga, cenarioComandoAntesDaResolucao, cenarioPedidoSemResposta,
       cenarioRoteadorCai, cenarioRoteadorCaiLiberada, cenarioRoteadorMudaCanal, cenarioOrdemDosCaminhos,
-      cenarioSumiuNaPassagem, cenarioEntradaPresa, cenarioPortariaSomeNoPedido, cenarioBotaoDuasVezes};
+      cenarioSumiuNaPassagem, cenarioEntradaPresa, cenarioPortariaSomeNoPedido, cenarioBotaoDuasVezes,
+      cenarioIpComEspNowNaFrente};
   int total = sizeof(cenarios) / sizeof(cenarios[0]);
   if (argc < 2) {
     printf("%d\n", total);
