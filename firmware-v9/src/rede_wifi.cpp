@@ -35,6 +35,7 @@ bool associando = false;
 unsigned long inicioAssociacao = 0;
 unsigned long ultimoAjusteCanal = 0;
 bool erroCanalAvisado = false;
+bool erroBeginAvisado = false;
 IPAddress ipAP(192, 168, 4, 1);
 bool horaPedida = false;
 
@@ -50,7 +51,11 @@ bool conectar(uint8_t canalAp = 0, const uint8_t* bssid = nullptr) {
     uint32_t dns = cfgRede.dns ? cfgRede.dns : cfgRede.gateway;
     WiFi.config(IPAddress(cfgRede.ip), IPAddress(cfgRede.gateway), IPAddress(cfgRede.mascara), IPAddress(dns));
   }
-  return WiFi.begin(cfgRede.ssid, cfgRede.senha, canalAp, bssid) != WL_CONNECT_FAILED;
+  bool ok = WiFi.begin(cfgRede.ssid, cfgRede.senha, canalAp, bssid) != WL_CONNECT_FAILED;
+  // Um aviso por sequência de recusas: a busca tenta de novo a cada ~0,6 s.
+  if (!ok && !erroBeginAvisado) registrar("Wi-Fi: o ESP32 recusou conectar em \"%s\"", cfgRede.ssid);
+  erroBeginAvisado = !ok;
+  return ok;
 }
 
 void ligarRedePropria(bool conectado) {
@@ -113,6 +118,7 @@ void buscarRoteador(unsigned long agora) {
   wifi_ap_record_t ap = {};
   if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
     // A associação determina o canal, mesmo se o DHCP ainda não deu um IP.
+    if (associando) ultimaTentativa = agora;  // o prazo do DHCP conta daqui, não do começo da busca
     associando = false;
     guardarCanal(ap.primary);
     // Associada e sem IP (DHCP do roteador fora): como na 8.0.3, recomeça a cada INTERVALO_RECONEXAO_MS.
@@ -269,7 +275,8 @@ bool wifiBuscaFatiada() { return buscaFatiada; }
 bool wifiAssociando() { return associando; }
 uint8_t wifiCanal() { return canal; }
 bool wifiCanalDisponivel() {
-  if (associando || (buscando && WiFi.scanComplete() == WIFI_SCAN_RUNNING)) return false;
+  // Qualquer busca (a desta placa ou a da página) tira o rádio do canal.
+  if (associando || WiFi.scanComplete() == WIFI_SCAN_RUNNING) return false;
   uint8_t atual;
   wifi_second_chan_t secundario;
   return esp_wifi_get_channel(&atual, &secundario) == ESP_OK && atual == canal;

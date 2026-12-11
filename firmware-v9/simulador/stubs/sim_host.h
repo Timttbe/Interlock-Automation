@@ -15,6 +15,7 @@ struct HostApi {
   int (*wifiConectado)(int dispositivo);
   void (*log)(int dispositivo, const char* texto);
   void (*reiniciar)(int dispositivo);
+  int (*flashFalha)(int dispositivo);  // 1 = a gravação na NVS falha (cenário da flash quebrada)
 };
 
 namespace sim {

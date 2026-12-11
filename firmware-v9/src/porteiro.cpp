@@ -88,9 +88,10 @@ void tratarEstadoPorta(uint8_t i, const char* dados, unsigned long agora) {
   PortaNaPortaria& p = portas[i];
   bool liberada = campoLogico(dados, "lib");
   bool aberta = campoLogico(dados, "abe");
-  // A porta só encerra o alarme ao fechar: aberta sem alarme logo depois dele é ela que reiniciou (e o
-  // alarme dela recomeça). O buzzer segue até ela fechar.
-  bool alarme = campoLogico(dados, "alm") || (p.alarme && aberta);
+  // A porta só encerra o alarme ao fechar: aberta, sem alarme e sem liberação logo depois dele é ela que
+  // reiniciou (e o alarme dela recomeça). O buzzer segue até ela fechar. Liberada, a passagem é normal
+  // (o estado "fechada" pode ter se perdido no meio).
+  bool alarme = campoLogico(dados, "alm") || (p.alarme && aberta && !liberada);
   bool comBypass = campoLogico(dados, "lbp");
   Origem origem = campoOrigem(dados);
   char modo[4];

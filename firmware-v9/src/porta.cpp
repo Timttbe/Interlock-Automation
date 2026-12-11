@@ -264,12 +264,17 @@ void tratarLiberar(const char* dados, unsigned long agora) {
 
 // A regra "sem comunicação" é a da portaria e vem no estado dela. Fica gravada para valer também
 // quando a portaria sumir; se a gravação falhar, vale até reiniciar, e a portaria manda de novo.
-void adotarRegra(const char* dados) {
+void adotarRegra(const char* dados, unsigned long agora) {
   long sc = campoNumero(dados, "sc", -1);
-  static bool faltaGravar = false;  // a flash falhou: tenta de novo no próximo estado da portaria
-  if (sc < 0 || ((sc == 1) == cfgOperacao.liberarSemComunicacao && !faltaGravar)) return;
+  // A flash falhou: tenta de novo com um estado da portaria, no máximo uma vez por minuto (cada falha
+  // pode segurar o laço).
+  static bool faltaGravar = false;
+  static unsigned long tentouEm = 0;
+  if (sc < 0) return;
   bool mudou = (sc == 1) != cfgOperacao.liberarSemComunicacao;
+  if (!mudou && (!faltaGravar || agora - tentouEm < 60000UL)) return;
   cfgOperacao.liberarSemComunicacao = sc == 1;
+  tentouEm = agora;
   bool gravou = salvarOperacao();
   faltaGravar = !gravou;
   if (!mudou && gravou) registrar("Regra sem comunicação gravada na flash");
@@ -396,7 +401,7 @@ void tratarMensagem(Papel origem, char tipo, const char* dados, unsigned long ag
     } else if (origem == Papel::PORTEIRO) {
       infoPortaria.noticia.chegou(agora);
       infoPortaria.bypass = campoLogico(dados, "byp");
-      adotarRegra(dados);
+      adotarRegra(dados, agora);
       char versao[12];
       uint32_t ctv = campoTexto(dados, "ctv", versao, sizeof(versao)) ? strtoul(versao, nullptr, 16) : 0;
       versaoContasDaPortaria(ctv, agora);

@@ -233,7 +233,10 @@ void processar(char* msg, const IPAddress* ip, unsigned long agora) {
   if (!aceitou(aceite)) {
     // A cópia UDP de uma mensagem que o ESP-NOW já trouxe (ele costuma chegar antes) não vale de novo, mas
     // ensina o IP: senão o IP some e tudo vai por broadcast. Só da janela de 32: uma gravação velha não serve.
-    if (ip && aceite == Aceite::REPETIDA && sessao == par.sessao.sessao && par.sessao.ultimoSeq - seq < 32) {
+    // Só preenche um IP vazio ou confirma o mesmo: uma cópia reenviada por outro na rede não troca o IP
+    // (um IP novo de verdade entra quando o velho expira, em SEM_COMUNICACAO_MS).
+    if (ip && aceite == Aceite::REPETIDA && sessao == par.sessao.sessao && par.sessao.ultimoSeq - seq < 32 &&
+        (!static_cast<uint32_t>(par.info.ip) || par.info.ip == *ip)) {
       aprenderIp(par, *ip, seq, agora);
     }
     return;

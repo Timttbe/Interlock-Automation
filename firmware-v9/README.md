@@ -168,7 +168,7 @@ registro estragado, texto comprido, falha da flash, gravação que falha no meio
 Precisa de gcc e g++ no PATH (MSYS2/MinGW). O ambiente liga tudo estático (`scripts/testes_pc.py`) para
 não depender das DLLs do compilador.
 
-O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 43 cenários, e serve as
+O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 46 cenários, e serve as
 páginas para ver sem placa nenhuma.
 
 Antes de gravar nas placas: compile os dois ambientes, rode os testes, rode o simulador com os dois perfis
@@ -256,6 +256,10 @@ portaria continua mandando. A lista de contas, a página e o OTA seguem só pela
 
 - A página e o OTA usam HTTP sem criptografia. Quem estiver na rede do prédio e conseguir escutar o tráfego
   vê senha e cookie. Por isso, as placas devem ficar numa rede só delas.
+- Quem está na rede pode reenviar por UDP, do IP dele, o que viu pelo ESP-NOW. Não abre nada (as mensagens
+  são assinadas e repetidas não valem), mas, feito no instante em que a placa ainda não sabe o IP da outra
+  (logo depois de ligar), os envios dirigidos por UDP vão para ele e só o ESP-NOW os leva. Com o IP já
+  conhecido, a cópia não troca o IP.
 - A regra "sem comunicação" é uma só, a da portaria, e o padrão é bloquear: sem rede, quem está entre as
   portas sai pela botoeira de emergência. Com "Liberar", as duas portas podem abrir juntas sem rede (desde a
   9.0.0, não nos primeiros 35 s depois de a outra sumir aberta ou destravada). Cada porta guarda a última
@@ -395,6 +399,17 @@ Revisão do Codex do ESP-NOW:
 - Porta em alarme que reinicia ainda aberta: o buzzer da portaria segue até ela fechar (antes, parava uns
   segundos).
 - WiFi.begin recusado na hora não segura mais o ESP-NOW por 3 s.
+
+Revisão do Kiro (Opus) das correções da noite:
+- O alarme que a portaria segura para a porta reiniciada aberta não vale com a porta liberada: perdido o
+  estado "fechada" depois de um alarme, a passagem seguinte tocava o buzzer até a porta fechar (cenário 43).
+- A cópia UDP repetida de uma mensagem só preenche um IP vazio ou confirma o mesmo. Antes, alguém na rede
+  que reenviasse por UDP o que viu pelo ESP-NOW passava a receber os pedidos dirigidos (cenário 44).
+- Regra "sem comunicação" que a flash não gravou: a porta tenta de novo uma vez por minuto, não a cada
+  estado da portaria (cenário 45). Cada tentativa que falha pode segurar o laço.
+- Os 15 s de espera pelo DHCP contam do fim da associação, não do começo da busca.
+- A busca de redes da página também segura os envios do ESP-NOW (antes ele reiniciava várias vezes nela).
+- WiFi.begin recusado fica no registro, uma vez por sequência de recusas.
 
 Achados de uma revisão da 8.0.3 (Codex, Kiro, simulador), conferidos no código:
 - Bypass desligado volta a valer na hora, também para as portas liberadas com ele: com as duas liberadas e

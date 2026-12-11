@@ -34,6 +34,7 @@ class Preferences {
     return m()[c(k)].size();
   }
   size_t putBytes(const char* k, const void* v, size_t n) {
+    if (sim::host()->flashFalha(sim::dispositivo())) return 0;
     m()[c(k)].assign(static_cast<const char*>(v), n);
     return n;
   }

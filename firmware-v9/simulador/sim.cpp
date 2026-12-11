@@ -108,6 +108,10 @@ bool reterRespostaA = false;  // segura as RESPOSTA da portaria para a porta A (
 int calarEstadoDe = -1, calarEstadoPara = -1;  // some com os ESTADO de uma placa para outra
 const int TODAS = 9;                            // calarEstadoPara: para todas as outras
 int calarRespostaDe = -1, calarRespostaPara = -1;  // some com as RESPOSTA de uma placa para outra
+int replayNowDe = -1;  // o que esta placa manda à portaria por ESP-NOW volta por UDP de outro IP
+const uint32_t IP_ESTRANHO = 10u | (99u << 24);  // 10.0.0.99: alguém na rede do prédio
+bool flashQuebrada[3] = {};  // a gravação na NVS desta placa falha
+int tentativasFlash[3] = {};
 std::vector<Pacote> retidos;
 bool verboso = false;
 bool gravar = false;
@@ -175,9 +179,14 @@ void h_log(int d, const char* t) {
   if (verboso) printf("        %7.3f %s %s", agora / 1000.0, NOMES[d], t);
 }
 void h_reiniciar(int d) { printf("        !! %s pediu reinício\n", NOMES[d]); }
+int h_flashFalha(int d) {
+  if (!flashQuebrada[d]) return 0;
+  tentativasFlash[d]++;
+  return 1;
+}
 
 HostApi API = {h_millis, h_digitalRead, h_digitalWrite, h_udpEnviar, h_udpReceber,
-               h_nowEnviar, h_nowReceber, h_aleatorio, h_wifi, h_log, h_reiniciar};
+               h_nowEnviar, h_nowReceber, h_aleatorio, h_wifi, h_log, h_reiniciar, h_flashFalha};
 int atual = 0;  // placa que está rodando agora
 namespace sim {
 const HostApi* host() { return &API; }
@@ -208,6 +217,7 @@ bool buzzer(int porta) { return placas[PORTARIA].saida[porta == PA ? BUZZER_A : 
 
 void passo() {
   agora++;
+  std::vector<Pacote> reenvios;
   for (size_t i = 0; i < emTransito.size();) {
     if (emTransito[i].entrega <= agora) {
       const Pacote& p = emTransito[i];
@@ -229,6 +239,8 @@ void passo() {
         if (p.canalNow && radioNow && p.canalNow == dst.canal) {
           dst.caixaNow.push_back(p);
           recebidosNow++;
+          if (p.origemIp == ipDe(replayNowDe) && p.destino == PORTARIA)
+            reenvios.push_back({agora + 1, PORTARIA, IP_ESTRANHO, ipDe(PORTARIA), p.dados});
         } else if (!p.canalNow && h_wifi(p.destino)) {
           dst.caixa.push_back(p);
           recebidosUdp++;
@@ -239,6 +251,7 @@ void passo() {
       i++;
     }
   }
+  emTransito.insert(emTransito.end(), reenvios.begin(), reenvios.end());
   for (int d = 0; d < 3; d++) {
     if (!placas[d].ligada) continue;
     atual = d;
@@ -264,6 +277,8 @@ void reiniciarTudo(unsigned long relogioInicial = 0) {
   calarEstadoDe = calarEstadoPara = -1;
   calarRespostaDe = calarRespostaPara = -1;
   retidos.clear();
+  replayNowDe = -1;
+  for (int d = 0; d < 3; d++) flashQuebrada[d] = tentativasFlash[d] = 0;
   perda = 0;
   bypassEsperado = false;
   maiorSobreposicao = sobreposicaoAtual = 0;
@@ -1320,6 +1335,69 @@ void cenarioAlarmeReinicia() {
   confere(!buzzer(PA), "a porta fechou: o buzzer desliga");
 }
 
+void cenarioAlarmeFechouSemAviso() {
+  titulo("A em alarme fecha, mas o 'fechada' some; logo é liberada e aberta: o buzzer não toca na passagem");
+  reiniciarTudo();
+  porta(PA, true);  // aberta sem liberação
+  rodar(4000);
+  confere(buzzer(PA), "alarme de porta forçada na portaria");
+  calarEstadoDe = PA;  // os estados da A somem: a portaria não fica sabendo que ela fechou
+  calarEstadoPara = PORTARIA;
+  porta(PA, false);
+  rodar(300);
+  acionar(PA, FACIAL);
+  rodar(100);
+  confere(liberada(PA), "a A pediu à portaria e foi liberada");
+  porta(PA, true);
+  rodar(300);
+  calarEstadoDe = calarEstadoPara = -1;
+  rodar(1500);
+  confere(!buzzer(PA), "o estado que chega diz 'liberada e aberta': o buzzer desliga");
+  porta(PA, false);
+  rodar(1000);
+  confere(!buzzer(PA), "a A fechou: buzzer desligado");
+}
+
+void cenarioCopiaDeOutroIp() {
+  titulo("Alguém na rede reenvia por UDP, de outro IP, o que a A manda por ESP-NOW: a portaria segue com o IP da A");
+  latMin = 20;  // ESP-NOW sempre antes do UDP, como no cenário 35
+  latMax = 30;
+  reiniciarTudo();
+  rodar(4000);
+  replayNowDe = PA;
+  rodar(6000);
+  gravar = true;
+  acionar(PORTARIA, BOTAO_A);
+  rodar(300);
+  gravar = false;
+  auto para = [](uint32_t ip) {
+    return std::any_of(gravados.begin(), gravados.end(), [&](const Pacote& p) {
+      return p.origemIp == ipDe(PORTARIA) && p.destinoIp == ip && p.dados.find("|L|") != std::string::npos;
+    });
+  };
+  confere(liberada(PA), "a portaria libera a A");
+  confere(para(ipDe(PA)) && !para(IP_ESTRANHO), "o 'abrir' vai por UDP para o IP da A, não para o de quem reenviou");
+}
+
+void cenarioFlashFalha() {
+  titulo("A flash da A falha ao gravar a regra: ela vale na memória e a gravação tenta de novo 1 vez por minuto");
+  reiniciarTudo();
+  rodar(2000);
+  flashQuebrada[PA] = true;
+  size_t m = marca(PA);
+  regra(PORTARIA, true);
+  rodar(2000);
+  confere(logTem(PA, "recebida da portaria: liberar (ERRO", m), "a A adota a regra e avisa que a flash falhou");
+  rodar(50000);
+  confere(tentativasFlash[PA] == 1, "52 s depois: nenhuma tentativa a mais (o estado da portaria chega a cada 1 s)");
+  rodar(10000);
+  confere(tentativasFlash[PA] == 2, "62 s: tentou de novo uma vez");
+  flashQuebrada[PA] = false;
+  m = marca(PA);
+  rodar(61000);
+  confere(logTem(PA, "Regra sem comunicação gravada na flash", m), "a flash voltou: a regra é gravada");
+}
+
 int main(int argc, char** argv) {
   // simulador <n> [-v]: roda o cenário n (placas recém-ligadas); sem n, mostra quantos são.
   void (*cenarios[])() = {
@@ -1334,7 +1412,7 @@ int main(int argc, char** argv) {
       cenarioSumiuNaPassagem, cenarioEntradaPresa, cenarioPortariaSomeNoPedido, cenarioBotaoDuasVezes,
       cenarioIpComEspNowNaFrente, cenarioForcadaDepoisLiberada, cenarioCedeuEEmpurrou, cenarioComandoIncerto,
       cenarioSoABSabia, cenarioPortariaReiniciaSemAPorta, cenarioRecusaNaoSolta,
-      cenarioAlarmeReinicia};
+      cenarioAlarmeReinicia, cenarioAlarmeFechouSemAviso, cenarioCopiaDeOutroIp, cenarioFlashFalha};
   int total = sizeof(cenarios) / sizeof(cenarios[0]);
   if (argc < 2) {
     printf("%d\n", total);
