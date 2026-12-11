@@ -28,10 +28,14 @@ constexpr char PAIS_WIFI[] = "BR";  // canais 1 a 13 (Anatel); outro país, outr
 constexpr unsigned long INTERVALO_BUSCA_MS = 550;
 constexpr unsigned long PRAZO_ASSOCIACAO_MS = 3000;
 // No canal em que a placa já está, o ESP-NOW segue durante a associação e ela ganha um pouco mais de tempo
-// (Wi-Fi fraco). Menos que SEM_COMUNICACAO_MS: se o driver, sem achar o roteador, procurar em outros canais,
-// as outras placas não chegam a dar esta como sumida.
-constexpr unsigned long PRAZO_ASSOCIACAO_MESMO_CANAL_MS = 4000;
-static_assert(PRAZO_ASSOCIACAO_MESMO_CANAL_MS < SEM_COMUNICACAO_MS, "a placa sumiria durante a associação");
+// (Wi-Fi fraco). Se o driver, sem achar o roteador, procurar em outros canais, as outras placas não chegam a
+// dar esta como sumida: o último estado pode ter saído até INTERVALO_ESTADO_MS antes de a associação
+// começar, e um quadro na fila vale até 250 ms (radio_now.cpp).
+constexpr unsigned long PRAZO_ASSOCIACAO_MESMO_CANAL_MS = 3500;
+static_assert(PRAZO_ASSOCIACAO_MESMO_CANAL_MS + INTERVALO_ESTADO_MS + 250 < SEM_COMUNICACAO_MS,
+              "a placa sumiria durante a associação");
+static_assert(PRAZO_ASSOCIACAO_MS + INTERVALO_ESTADO_MS + 250 < SEM_COMUNICACAO_MS,
+              "a placa sumiria durante a associação num canal novo");
 bool associandoOutroCanal = false;
 uint8_t canal = CANAL_INICIAL;
 uint8_t proximoCanal = 0;

@@ -1674,6 +1674,21 @@ void cenarioPortaReiniciaNaLiberacaoLonga() {
   confere(liberada(PA) && maiorSobreposicao == 0, "66 s depois de ligar: a A abre");
 }
 
+void cenarioPortaReiniciaComPortariaSabendo() {
+  titulo("Regra 'liberar': a B morreu travada há tempo e a A reinicia; vale o que a portaria sabe, a A abre logo");
+  reiniciarTudo();
+  regra(PORTARIA, true);
+  rodar(2000);
+  desligar(PB);  // travada e fechada: a portaria sabe que ela não estava ocupada
+  rodar(40000);
+  desligar(PA);
+  rodar(100);
+  carregar(PA, &I_PORTA_A_R);
+  rodar(8000);  // passou o "acabou de ligar" (5 s)
+  acionar(PA, FACIAL);
+  confere(liberada(PA), "8 s depois de ligar, a portaria libera pela regra e a A não segura 65 s à toa");
+}
+
 int main(int argc, char** argv) {
   // simulador <n> [-v]: roda o cenário n (placas recém-ligadas); sem n, mostra quantos são.
   void (*cenarios[])() = {
@@ -1692,7 +1707,8 @@ int main(int argc, char** argv) {
       cenarioPortaReiniciaNaPassagem, cenarioPortariaReiniciaDurantePedido, cenarioCanalMudaDurantePassagem,
       cenarioCadaCaminhoSozinho, cenarioFacialAtivoNoBoot,
       cenarioLiberadaPorMaisTempo, cenarioLiberadaPorMaisTempoSemPortaria, cenarioComandoIncertoTempoLongo,
-      cenarioBotaoNaLiberacaoPropria, cenarioPortariaReiniciaNaLiberacaoLonga, cenarioPortaReiniciaNaLiberacaoLonga};
+      cenarioBotaoNaLiberacaoPropria, cenarioPortariaReiniciaNaLiberacaoLonga, cenarioPortaReiniciaNaLiberacaoLonga,
+      cenarioPortaReiniciaComPortariaSabendo};
   int total = sizeof(cenarios) / sizeof(cenarios[0]);
   if (argc < 2) {
     printf("%d\n", total);

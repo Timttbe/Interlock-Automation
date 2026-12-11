@@ -183,7 +183,8 @@ Motivo vetoLocal(bool comBypass, unsigned long agora) {
   if (comBypass) return Motivo::LIBERADO_BYPASS;
   VisaoPorta o = visaoOutra(agora);
   // A portaria pode não saber (reiniciou e perdeu o estado da outra): vale a memória desta porta também.
-  if (o.ocupadaHaPouco) return Motivo::OUTRA_SUMIU_OCUPADA;
+  // Sem notícia nenhuma da outra desde que ligou, esta porta não tem memória: vale a da portaria.
+  if (o.ocupadaHaPouco && infoOutra.noticia.recebida) return Motivo::OUTRA_SUMIU_OCUPADA;
   if (o.comunicando && o.liberada) return Motivo::OUTRA_LIBERADA;
   if (o.comunicando && o.aberta) return Motivo::OUTRA_ABERTA;
   return Motivo::LIBERADO;

@@ -168,7 +168,7 @@ registro estragado, texto comprido, falha da flash, gravação que falha no meio
 Precisa de gcc e g++ no PATH (MSYS2/MinGW). O ambiente liga tudo estático (`scripts/testes_pc.py`) para
 não depender das DLLs do compilador.
 
-O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 57 cenários, e serve as
+O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 58 cenários, e serve as
 páginas para ver sem placa nenhuma.
 
 Antes de gravar nas placas: compile os dois ambientes, rode os testes, rode o simulador com os dois perfis
@@ -203,8 +203,8 @@ projetos está no documento dela: [esp32-32e-2ch](docs/hardware/esp32-32e-2ch.md
 - [ ] **Busca de redes da página (9.0.0):** com uma porta liberada, "Procurar redes" na página de uma porta não
       deixa a portaria sem notícia dela, e o registro não mostra o ESP-NOW reiniciando.
 - [ ] **Wi-Fi fraco (9.0.0):** com a placa a uns -80 dBm, desligar e religar o roteador: ela volta a
-      associar (até 4 s por tentativa no mesmo canal) e o ESP-NOW segue durante a associação: as outras placas
-      não a dão como sumida. Se ela não associar em 4 s, anotar quanto tempo o Wi-Fi fraco pede. Depois de 24 h,
+      associar (até 3,5 s por tentativa no mesmo canal) e o ESP-NOW segue durante a associação: as outras
+      placas não a dão como sumida. Se ela não associar a tempo, anotar quanto tempo o Wi-Fi fraco pede. Depois de 24 h,
       a memória (mínimo e maior bloco) na página continua parecida com a da primeira hora.
 - [ ] **Roteador sem DHCP (9.0.0):** com o DHCP do roteador desligado, a placa associa, espera 15 s e procura
       de novo, com o ESP-NOW funcionando entre as placas.
@@ -455,7 +455,7 @@ Revisão do Kiro (Opus) contra a 8.0.3, com o roteador no ar:
   liberação, como na 8.0.3; antes voltava "o comando chegou atrasado" com a porta aberta (cenário 54). Com a
   porta já travada de novo, segue recusado.
 - Associação no mesmo canal: o ESP-NOW segue funcionando (antes ficava parado) e o prazo vai a 4 s (eram
-  3 s; a 8.0.3 dava 15 s). Num canal novo continuam 3 s com o ESP-NOW parado.
+  3 s; a 8.0.3 dava 15 s; 3,5 s desde a revisão seguinte). Num canal novo continuam 3 s com o ESP-NOW parado.
 - Quadros ESP-NOW de outros aparelhos (sem "ITL1|") nem entram na fila; o aviso de perdas do ESP-NOW só
   aparece a partir de 100.
 
@@ -466,10 +466,15 @@ Revisão do Kiro (Opus) dessas duas revisões:
   (cenários 55 e 56).
 - Depois de uma placa mandar o IP assinado na sessão, só o estado dela ensina o IP: um pedido ou uma resposta
   reenviados por outro IP não ensinam mais, nem com o IP vazio (cenário 44).
-- Associação no mesmo canal: 4 s, não 10 s. Se o driver não achar o roteador no canal e procurar nos outros,
-  as outras placas não chegam a dar esta como sumida (5 s). O OTA só é recusado na associação num canal novo.
-- Uma mensagem grande demais para o ESP-NOW vai para o registro (uma vez). O estado da porta tem uns 242 bytes
-  no pior caso, de 250.
+- Associação no mesmo canal: 3,5 s, não 10 s. Se o driver não achar o roteador no canal e procurar nos
+  outros, as outras placas não chegam a dar esta como sumida (5 s, contando 1 s desde o último estado; um
+  static_assert confere a conta). O OTA só é recusado na associação num canal novo.
+- Uma mensagem grande demais para o ESP-NOW vai para o registro (uma vez). O estado da porta tem 233 bytes
+  mais a versão no pior caso, de 250: uma versão (`FW_VERSAO`) com mais de 15 caracteres não compila.
+- A porta que acabou de ligar sem ouvir a outra não segura o "liberar" que a portaria aprovou: ela não tem
+  memória da outra, e a portaria tem (e segura pela dela). Antes, com a B morta, a A que reiniciava recusava
+  tudo por 65 s mesmo com a portaria sabendo que a B não estava ocupada (cenário 57). Sozinha, sem a portaria,
+  a porta segue esperando os 65 s.
 
 Achados de uma revisão da 8.0.3 (Codex, Kiro, simulador), conferidos no código:
 - Bypass desligado volta a valer na hora, também para as portas liberadas com ele: com as duas liberadas e
