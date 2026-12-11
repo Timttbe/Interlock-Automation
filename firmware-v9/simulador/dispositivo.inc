@@ -92,6 +92,7 @@ void atualizarWeb() {}
 void JUNTA(INSTANCIA, _setup)() { INSTANCIA::setup(); }
 void JUNTA(INSTANCIA, _loop)() { INSTANCIA::loop(); }
 void JUNTA(INSTANCIA, _regra)(int liberar) { INSTANCIA::cfgOperacao.liberarSemComunicacao = liberar != 0; }
+void JUNTA(INSTANCIA, _tempoAbertura)(int s) { INSTANCIA::cfgOperacao.tempoAberturaS = s; }
 // Contas, para o cenário de cópia da portaria para as portas
 bool JUNTA(INSTANCIA, _criarConta)(const char* nome, const char* senha) {
   return INSTANCIA::criarConta(nome, senha, "simulador").isEmpty();

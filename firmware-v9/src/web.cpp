@@ -264,10 +264,12 @@ void tratarRedes() {
   if (wifiBuscaFatiada() && !wifiConectado())
     return responderErro("Sem o roteador, a placa já procura por ele sozinha: digite o nome da rede.", 409);
   int16_t n = WiFi.scanComplete();
-  if (servidor.hasArg("novo") || n == WIFI_SCAN_FAILED) {
+  if (n != WIFI_SCAN_RUNNING && (servidor.hasArg("novo") || n == WIFI_SCAN_FAILED)) {
+    // A procura tira o rádio do canal das outras placas: não no meio de uma passagem.
+    if (condicaoCritica()) return responderErro("Espere a porta fechar e travar antes de procurar redes.", 409);
     WiFi.scanDelete();
-    WiFi.scanNetworks(true);
-    n = WIFI_SCAN_RUNNING;
+    n = WiFi.scanNetworks(true, false, false, 120);  // 120 ms por canal (o padrão é 300): menos tempo fora
+    if (n == WIFI_SCAN_FAILED) return responderErro("Não consegui começar a procura. Tente de novo.", 503);
   }
   String s;
   JsonEscritor j(s);

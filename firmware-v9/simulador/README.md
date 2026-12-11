@@ -75,13 +75,16 @@ simulador a reinicia (cenários 13, 14 e 20).
 | 41 | "Abrir" da A sem resposta, a portaria manda outro e a A recusa (atrasado): a B espera o estado da A |
 | 42 | A em alarme reinicia com a porta ainda aberta: o buzzer da portaria não para até ela fechar |
 | 43 | A em alarme fecha, o estado "fechada" se perde, e ela é liberada e aberta: o buzzer não toca na passagem |
-| 44 | Alguém reenvia por UDP, de outro IP, o que a A manda por ESP-NOW: a portaria segue com o IP da A |
+| 44 | Alguém reenvia por UDP, de outro IP, o que a A manda por ESP-NOW: a portaria segue com o IP da A, também depois de esquecê-lo (6 s sem UDP) |
 | 45 | A flash da A falha ao gravar a regra: vale na memória, nova tentativa 1 vez por minuto, grava quando volta; reiniciada isolada, a A usa a regra gravada |
 | 46 | A reinicia liberada e aberta: volta travada, a B segue bloqueada e o alarme rápido toca |
 | 47 | A portaria reinicia no meio de um pedido da A (resposta perdida): a A não abre, e a B abre depois |
 | 48 | O roteador volta em outro canal com a A aberta, e as placas mudam uma de cada vez: a B não abre antes |
 | 49 | Só o ESP-NOW e depois só o UDP: cada caminho sozinho dá conta do uso normal |
 | 50 | A liga com o facial acionado: não abre sozinha (o nível inicial não conta como aperto, e a placa recém-ligada recusa), registra a entrada presa e volta a funcionar |
+| 51 | Regra "liberar", A liberada por 60 s e sem rádio (ligada), e a B sem ouvir a A: a portaria segura a B até o fim do tempo da A |
+| 52 | O mesmo sem a portaria: a B sozinha espera o tempo da A |
+| 53 | Regra "liberar": a A, com 60 s de abertura, recebe o "abrir" e fica sem rádio; a portaria segura a B por 65 s |
 
 O ESP-NOW fica ligado em todos os cenários, como no firmware, com fila, atraso e perda próprios (só os
 cenários 11 e 12 desligam os dois caminhos). Um quadro de ESP-NOW acima de 250 bytes conta como falha. A troca

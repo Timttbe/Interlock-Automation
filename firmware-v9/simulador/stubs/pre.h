@@ -1,5 +1,6 @@
 #pragma once
 // Tudo que o firmware inclui do "sistema", incluído fora do namespace de cada placa.
+#include <algorithm>
 #include <stdarg.h>
 #include <time.h>
 #include "Arduino.h"

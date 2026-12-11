@@ -39,7 +39,8 @@ typedef uint32_t (*FnVersaoContas)();
   bool n##_conferirSenha(const char*, const char*); \
   uint32_t n##_versaoContas();                     \
   void n##_restaurarAdmin();                       \
-  void n##_bypassPagina(int);
+  void n##_bypassPagina(int);                      \
+  void n##_tempoAbertura(int);
 INSTANCIA_EXTERNA(porteiro)
 INSTANCIA_EXTERNA(porteiro_r)
 INSTANCIA_EXTERNA(porta_a)
@@ -55,11 +56,12 @@ struct Instancia {
   FnVersaoContas versaoContas;
   FnVoid restaurarAdmin;
   FnRegra bypassPagina;
+  FnRegra tempoAbertura;
   bool usada;
 };
 #define INSTANCIA(n)                                                                                         \
   {n##_setup, n##_loop, n##_regra, n##_criarConta, n##_apagarConta, n##_definirSenha, n##_conferirSenha, \
-   n##_versaoContas, n##_restaurarAdmin, n##_bypassPagina, false}
+   n##_versaoContas, n##_restaurarAdmin, n##_bypassPagina, n##_tempoAbertura, false}
 Instancia I_PORTEIRO = INSTANCIA(porteiro);
 Instancia I_PORTEIRO_R = INSTANCIA(porteiro_r);
 Instancia I_PORTA_A = INSTANCIA(porta_a);
@@ -186,7 +188,7 @@ int h_flashFalha(int d) {
 }
 
 HostApi API = {h_millis, h_digitalRead, h_digitalWrite, h_udpEnviar, h_udpReceber,
-               h_nowEnviar, h_nowReceber, h_aleatorio, h_wifi, h_log, h_reiniciar, h_flashFalha};
+               h_nowEnviar, h_nowReceber, h_aleatorio, h_wifi, h_log, h_reiniciar, h_flashFalha, ipDe};
 int atual = 0;  // placa que está rodando agora
 namespace sim {
 const HostApi* host() { return &API; }
@@ -300,6 +302,10 @@ void reiniciarTudo(unsigned long relogioInicial = 0) {
 void regra(int d, bool liberar) {
   atual = d;
   placas[d].inst->regra(liberar);
+}
+void tempoAbertura(int d, int s) {  // como na página, só na memória (reiniciar volta ao gravado)
+  atual = d;
+  placas[d].inst->tempoAbertura(s);
 }
 
 void bypassPagina(bool ligar) {
@@ -1377,6 +1383,17 @@ void cenarioCopiaDeOutroIp() {
   };
   confere(liberada(PA), "a portaria libera a A");
   confere(para(ipDe(PA)) && !para(IP_ESTRANHO), "o 'abrir' vai por UDP para o IP da A, não para o de quem reenviou");
+  perda = 1.0;  // 6 s sem UDP: a portaria esquece o IP da A, e a próxima cópia preencheria o vazio
+  rodar(6000);
+  perda = 0;
+  rodar(3000);
+  gravados.clear();
+  gravar = true;
+  rodar(5000);  // a A já travou
+  acionar(PORTARIA, BOTAO_A);
+  rodar(300);
+  gravar = false;
+  confere(para(ipDe(PA)) && !para(IP_ESTRANHO), "também com o IP vazio: o estado assinado diz o IP certo");
 }
 
 void cenarioFlashFalha() {
@@ -1509,6 +1526,69 @@ void cenarioFacialAtivoNoBoot() {
   confere(liberada(PA) && maiorSobreposicao == 0, "soltou e acionou de novo: a A abre");
 }
 
+void cenarioLiberadaPorMaisTempo() {
+  titulo("Regra 'liberar', A liberada por 60 s e sem rádio (ligada): a portaria segura a B até o fim do tempo da A");
+  reiniciarTudo();
+  tempoAbertura(PA, 60);
+  regra(PORTARIA, true);
+  rodar(2000);
+  calarEstadoDe = PA;  // a B não ouve a A: só a portaria sabe que ela foi liberada
+  calarEstadoPara = PB;
+  acionar(PA, FACIAL);
+  rodar(300);
+  confere(liberada(PA), "A liberada por 60 s");
+  placas[PA].wifi = false;  // a A fica sem rádio nenhum, mas ligada e liberada
+  placas[PA].canal = 1;
+  rodar(40000);
+  size_t m = marca(PORTARIA);
+  acionar(PB, FACIAL);
+  confere(!liberada(PB) && liberada(PA), "40 s: a A ainda está liberada, e a B espera");
+  confere(logTem(PORTARIA, "sem notícia recente da outra porta", m), "quem segura é a portaria");
+  rodar(26000);
+  acionar(PB, FACIAL);
+  confere(liberada(PB) && maiorSobreposicao == 0, "66 s: o tempo da A acabou; a B abre");
+}
+
+void cenarioLiberadaPorMaisTempoSemPortaria() {
+  titulo("Regra 'liberar', sem a portaria, A liberada por 60 s e sem rádio: a B sozinha espera o tempo da A");
+  reiniciarTudo();
+  tempoAbertura(PA, 60);
+  regra(PORTARIA, true);
+  rodar(2000);
+  acionar(PA, FACIAL);
+  rodar(300);
+  placas[PA].wifi = false;
+  placas[PA].canal = 1;
+  desligar(PORTARIA);
+  rodar(40000);
+  acionar(PB, FACIAL);
+  confere(!liberada(PB) && liberada(PA), "40 s: a B espera o tempo da A");
+  rodar(26000);
+  acionar(PB, FACIAL);
+  confere(liberada(PB) && maiorSobreposicao == 0, "66 s: a B abre");
+}
+
+void cenarioComandoIncertoTempoLongo() {
+  titulo("Regra 'liberar': a A, com 60 s de abertura, recebe o 'abrir' e fica sem rádio; a portaria segura a B 65 s");
+  reiniciarTudo();
+  tempoAbertura(PA, 60);
+  regra(PORTARIA, true);
+  rodar(2000);
+  calarEstadoDe = calarRespostaDe = PA;  // a resposta e os estados da A se perdem
+  calarEstadoPara = TODAS;
+  calarRespostaPara = PORTARIA;
+  acionar(PORTARIA, BOTAO_A);
+  confere(liberada(PA), "a A liberou, sem ninguém ficar sabendo");
+  placas[PA].wifi = false;
+  placas[PA].canal = 1;
+  rodar(40000);
+  acionar(PB, FACIAL);
+  confere(!liberada(PB) && liberada(PA), "40 s: a A pode estar liberada; a B espera");
+  rodar(26000);
+  acionar(PB, FACIAL);
+  confere(liberada(PB) && maiorSobreposicao == 0, "66 s: passou o tempo de abertura da A; a B abre");
+}
+
 int main(int argc, char** argv) {
   // simulador <n> [-v]: roda o cenário n (placas recém-ligadas); sem n, mostra quantos são.
   void (*cenarios[])() = {
@@ -1525,7 +1605,8 @@ int main(int argc, char** argv) {
       cenarioSoABSabia, cenarioPortariaReiniciaSemAPorta, cenarioRecusaNaoSolta,
       cenarioAlarmeReinicia, cenarioAlarmeFechouSemAviso, cenarioCopiaDeOutroIp, cenarioFlashFalha,
       cenarioPortaReiniciaNaPassagem, cenarioPortariaReiniciaDurantePedido, cenarioCanalMudaDurantePassagem,
-      cenarioCadaCaminhoSozinho, cenarioFacialAtivoNoBoot};
+      cenarioCadaCaminhoSozinho, cenarioFacialAtivoNoBoot,
+      cenarioLiberadaPorMaisTempo, cenarioLiberadaPorMaisTempoSemPortaria, cenarioComandoIncertoTempoLongo};
   int total = sizeof(cenarios) / sizeof(cenarios[0]);
   if (argc < 2) {
     printf("%d\n", total);

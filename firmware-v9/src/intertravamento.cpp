@@ -18,7 +18,7 @@ const char* textoMotivo(Motivo m) {
     case Motivo::SEM_RESPOSTA: return "a porta não respondeu";
     case Motivo::PORTARIA_SEM_RESPOSTA: return "a portaria não respondeu, tente de novo";
     case Motivo::COMANDO_ATRASADO: return "o comando chegou atrasado, tente de novo";
-    case Motivo::OUTRA_SUMIU_OCUPADA: return "sem notícia recente da outra porta, que pode estar aberta; espere";
+    case Motivo::OUTRA_SUMIU_OCUPADA: return "sem notícia recente da outra porta, que pode estar aberta ou destravada";
     case Motivo::DESCONHECIDO: break;
   }
   return "motivo desconhecido (firmwares de versões diferentes?)";

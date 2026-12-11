@@ -19,6 +19,7 @@
 
 #include "porta.h"
 #include <esp_timer.h>
+#include <algorithm>
 #include "config.h"
 #include "configuracao.h"
 #include "contas.h"
@@ -64,6 +65,7 @@ bool primeiraVolta = true;
 struct {
   Noticia noticia;
   bool liberada = false, aberta = false;
+  unsigned long restanteMs = 0;  // da liberação dela, no último estado
 } infoOutra;
 
 struct {
@@ -99,8 +101,11 @@ VisaoPorta visaoOutra(unsigned long agora) {
   v.comunicando = infoOutra.noticia.recente(agora);
   v.liberada = infoOutra.liberada;
   v.aberta = infoOutra.aberta;
+  // Liberada, ela fica solta até o fim do tempo dela, que pode passar dos 30 s (até 60 s).
+  const unsigned long segurar =
+      SEM_COMUNICACAO_MS + std::max(SEGURAR_OCUPADA_MS, infoOutra.liberada ? infoOutra.restanteMs : 0UL);
   v.ocupadaHaPouco = !v.comunicando && segueOcupada(infoOutra.noticia.recebida, infoOutra.aberta || infoOutra.liberada,
-                                                    infoOutra.noticia.em, agora, SEM_COMUNICACAO_MS + SEGURAR_OCUPADA_MS);
+                                                    infoOutra.noticia.em, agora, segurar);
   return v;
 }
 
@@ -206,10 +211,13 @@ void avisarEstado(unsigned long agora, bool direto) {
   // cmd = o último pedido ou comando que esta porta já resolveu, e este estado já mostra o resultado;
   // vel = esta porta não aceita mais comando baseado em mensagens dela até esse seq (tratarLiberar).
   // res = como 'cmd' foi resolvido (Motivo): a portaria mostra a recusa de um pedido que ela tinha liberado.
-  snprintf(dados, sizeof(dados), "lib=%d;abe=%d;alm=%d;rest=%lu;ha=%lu;lbp=%d;ori=%c;modo=%c;cmd=%lu;vel=%lu;res=%d",
+  // tab = tempo de abertura (s): quanto uma liberação desta porta pode durar se ela sumir (porteiro.cpp).
+  snprintf(dados, sizeof(dados),
+           "lib=%d;abe=%d;alm=%d;rest=%lu;ha=%lu;lbp=%d;ori=%c;modo=%c;cmd=%lu;vel=%lu;res=%d;tab=%u",
            est.liberada, sensor.ativa(), est.alarme, restanteLiberacaoMs(agora), abertaHaS, est.comBypass,
            codigoOrigem(est.origem), est.modo, static_cast<unsigned long>(resolvido),
-           static_cast<unsigned long>(seqVencido(PRAZO_LIBERACAO_MS, agora)), static_cast<int>(motivoResolvido));
+           static_cast<unsigned long>(seqVencido(PRAZO_LIBERACAO_MS, agora)), static_cast<int>(motivoResolvido),
+           static_cast<unsigned>(cfgOperacao.tempoAberturaS));
   enviarEstado(dados, direto);
 }
 
@@ -398,6 +406,7 @@ void tratarMensagem(Papel origem, char tipo, const char* dados, unsigned long ag
       infoOutra.noticia.chegou(agora);
       infoOutra.liberada = campoLogico(dados, "lib");
       infoOutra.aberta = campoLogico(dados, "abe");
+      infoOutra.restanteMs = campoNumero(dados, "rest", 0);
     } else if (origem == Papel::PORTEIRO) {
       infoPortaria.noticia.chegou(agora);
       infoPortaria.bypass = campoLogico(dados, "byp");

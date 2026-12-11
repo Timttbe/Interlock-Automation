@@ -168,7 +168,7 @@ registro estragado, texto comprido, falha da flash, gravação que falha no meio
 Precisa de gcc e g++ no PATH (MSYS2/MinGW). O ambiente liga tudo estático (`scripts/testes_pc.py`) para
 não depender das DLLs do compilador.
 
-O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 51 cenários, e serve as
+O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 54 cenários, e serve as
 páginas para ver sem placa nenhuma.
 
 Antes de gravar nas placas: compile os dois ambientes, rode os testes, rode o simulador com os dois perfis
@@ -270,10 +270,6 @@ portaria continua mandando. A lista de contas, a página e o OTA seguem só pela
 
 - A página e o OTA usam HTTP sem criptografia. Quem estiver na rede do prédio e conseguir escutar o tráfego
   vê senha e cookie. Por isso, as placas devem ficar numa rede só delas.
-- Quem está na rede pode reenviar por UDP, do IP dele, o que viu pelo ESP-NOW. Não abre nada (as mensagens
-  são assinadas e repetidas não valem), mas, feito no instante em que a placa ainda não sabe o IP da outra
-  (logo depois de ligar), os envios dirigidos por UDP vão para ele e só o ESP-NOW os leva. Com o IP já
-  conhecido, a cópia não troca o IP.
 - A regra "sem comunicação" é uma só, a da portaria, e o padrão é bloquear: sem rede, quem está entre as
   portas sai pela botoeira de emergência. Com "Liberar", as duas portas podem abrir juntas sem rede (desde a
   9.0.0, não nos primeiros 35 s depois de a outra sumir aberta ou destravada). Cada porta guarda a última
@@ -329,7 +325,7 @@ Mantenha as placas em caixa fechada e reavalie antes de uma produção em série
 | 8.0.1 | Igual à 8.0.0 | Iguais: pode ir pela rede (OTA). Protocolo igual: convive com a 8.0.0 |
 | 8.0.2 | Igual à 8.0.0 | Iguais: pode ir pela rede (OTA). Protocolo igual: convive com a 8.0.0 |
 | 8.0.3 | Igual à 8.0.0 | Iguais: pode ir pela rede (OTA). Protocolo igual: convive com a 8.0.0 |
-| 9.0.0 | Igual à 8.0.0 | Iguais: pode ir pela rede (OTA). Protocolo compatível: a porta manda um campo a mais (`res`), que a 8.0.x ignora |
+| 9.0.0 | Igual à 8.0.0 | Iguais: pode ir pela rede (OTA). Protocolo compatível: campos a mais que a 8.0.x ignora (`res` e `tab` no estado da porta, `ip` no estado de todas) |
 
 Use a mesma versão nas 3 placas. Misturar só vale por pouco tempo, durante a atualização (uma placa de cada
 vez), e só entre versões que a tabela diz que convivem. As mensagens mudaram durante a 8.0.0 (`ref`, `cmd`,
@@ -362,7 +358,8 @@ Prevenções (análise de falhas do Kiro, conferida no código e no simulador):
 - Buzzer da portaria: uma porta que some em alarme (placa sem energia, rádio cortado) segue tocando; uma que
   some aberta dá um toque curto a cada 2 s. Nos dois casos, até ela voltar a comunicar (reiniciar a portaria
   também cala). Antes o buzzer calava, como se a porta tivesse fechado.
-- Regra "liberar": se a outra porta sumiu aberta ou destravada, espera 30 s (`SEGURAR_OCUPADA_MS`) antes de
+- Regra "liberar": se a outra porta sumiu aberta ou destravada, espera 30 s (`SEGURAR_OCUPADA_MS`, ou o tempo
+  que faltava da liberação dela, se for maior) antes de
   soltar esta, porque a placa pode ter caído no meio de uma passagem. Motivo novo: 13.
 - Em modo seguro, a porta não abre pela regra "liberar" (ela não fala com ninguém; com as outras duas no ar,
   seria uma porta solta). Quem está entre as portas sai pela outra, que a vê sem comunicação.
@@ -428,6 +425,17 @@ Revisão do Kiro (Opus) das correções da noite:
   portaria que reinicia no meio de um pedido, roteador voltando em outro canal no meio de uma passagem, cada
   caminho (UDP ou ESP-NOW) sozinho, placa que liga com o facial acionado. O 45 também reinicia a porta
   isolada e confere que a regra gravada vale.
+
+Revisão do Codex das correções da noite:
+- O estado leva, assinado, o IP de quem mandou. Uma cópia UDP de outro IP não ensina o IP nem com ele vazio
+  (antes, logo depois de ligar, quem reenviasse o que viu pelo ESP-NOW passava a receber os envios
+  dirigidos), e uma cópia do IP certo troca um IP velho na hora (DHCP mudou o IP; antes esperava 5 s).
+- Regra "liberar": a espera pela outra porta que sumiu liberada cobre o tempo que faltava da liberação dela
+  (até 60 s), não só 30 s; com um "abrir" sem resposta, cobre o tempo de abertura que a porta anuncia (`tab`).
+  Antes, com 60 s de abertura e a A sem rádio, a B abria aos 35 s com a A ainda solta (cenários 51 a 53).
+- "Procurar redes" é recusado com uma porta liberada, aberta ou em alarme, e fica 120 ms por canal (eram
+  300): menos tempo com o rádio fora do canal das outras placas.
+- Texto do motivo 13: "pode estar aberta ou destravada".
 
 Achados de uma revisão da 8.0.3 (Codex, Kiro, simulador), conferidos no código:
 - Bypass desligado volta a valer na hora, também para as portas liberadas com ele: com as duas liberadas e
