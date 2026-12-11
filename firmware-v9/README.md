@@ -168,7 +168,7 @@ registro estragado, texto comprido, falha da flash, gravação que falha no meio
 Precisa de gcc e g++ no PATH (MSYS2/MinGW). O ambiente liga tudo estático (`scripts/testes_pc.py`) para
 não depender das DLLs do compilador.
 
-O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 41 cenários, e serve as
+O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 43 cenários, e serve as
 páginas para ver sem placa nenhuma.
 
 Antes de gravar nas placas: compile os dois ambientes, rode os testes, rode o simulador com os dois perfis
@@ -261,6 +261,10 @@ portaria continua mandando. A lista de contas, a página e o OTA seguem só pela
   9.0.0, não nos primeiros 35 s depois de a outra sumir aberta ou destravada). Cada porta guarda a última
   regra que recebeu: mudada com uma porta fora do ar, ela só fica sabendo quando voltar. Em modo seguro, a
   placa não avisa o próprio estado às outras e, desde a 9.0.0, não abre pela regra "liberar".
+- Sem a portaria, as portas decidem cada uma por si. Desde a 9.0.0 elas se ouvem pelo ESP-NOW mesmo com o
+  roteador fora, então a regra "bloquear" não as trava: duas pessoas nas duas portas dentro do tempo de uma
+  mensagem (dezenas de ms) soltam as duas por um instante, e a B cede e trava. Exclusão estrita sem a portaria
+  pediria um aviso de intenção com espera nas duas portas (não feito).
 - O eletroímã não é supervisionado: a placa sabe do relé, não se o ímã tem energia. Com a botoeira de
   emergência apertada, ou a fonte do ímã desligada, a página mostra "travando" com a porta solta (desde a
   9.0.0, a porta aberta assim dá o alarme na portaria em 3 s). Um ímã
@@ -383,6 +387,14 @@ Revisão do Kiro (GPT) das prevenções:
   nem estado novo (ela pode ter aberto antes de sumir); a placa acabou de ligar sem nunca ter ouvido a
   outra; ou só a porta sabia que a outra sumiu aberta (agora ela recusa o "abrir" da portaria também).
 - A página compara o aviso de "liberar" com o valor atual da placa, mesmo com o formulário mexido.
+
+Revisão do Codex do ESP-NOW:
+- A recusa de um "abrir" não tira mais a reserva da porta na portaria; quem tira é o estado dela, que vem
+  logo atrás. Com o primeiro "abrir" sem resposta, um segundo era recusado como atrasado e a recusa soltava
+  a outra porta, com as duas destravadas (cenário 41 falha sem).
+- Porta em alarme que reinicia ainda aberta: o buzzer da portaria segue até ela fechar (antes, parava uns
+  segundos).
+- WiFi.begin recusado na hora não segura mais o ESP-NOW por 3 s.
 
 Achados de uma revisão da 8.0.3 (Codex, Kiro, simulador), conferidos no código:
 - Bypass desligado volta a valer na hora, também para as portas liberadas com ele: com as duas liberadas e

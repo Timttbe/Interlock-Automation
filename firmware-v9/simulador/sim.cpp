@@ -1279,6 +1279,47 @@ void cenarioPortariaReiniciaSemAPorta() {
   confere(liberada(PB), "35 s depois de ligar, vale a regra 'liberar'");
 }
 
+void cenarioRecusaNaoSolta() {
+  titulo("'Abrir' da A sem resposta, a portaria manda outro e a A recusa: a B espera o estado da A");
+  reiniciarTudo();
+  rodar(500);
+  calarEstadoDe = calarRespostaDe = PA;  // a resposta e os estados da A se perdem
+  calarEstadoPara = TODAS;
+  calarRespostaPara = PORTARIA;
+  acionar(PORTARIA, BOTAO_A);
+  confere(liberada(PA), "a A liberou, sem ninguém ficar sabendo");
+  rodar(1100);  // o primeiro comando vence (1 s) sem resposta
+  calarRespostaDe = calarRespostaPara = -1;  // a recusa do segundo chega
+  size_t m = marca(PORTARIA);
+  acionar(PORTARIA, BOTAO_A);
+  rodar(100);
+  confere(logTem(PORTARIA, "recusou abrir", m), "a A recusa o segundo (atrasado)");
+  acionar(PORTARIA, BOTAO_B);
+  confere(!liberada(PB) && maiorSobreposicao == 0, "a B continua travada: nunca as duas destravadas");
+}
+
+void cenarioAlarmeReinicia() {
+  titulo("A em alarme reinicia com a porta ainda aberta: o buzzer da portaria não para");
+  reiniciarTudo();
+  acionar(PA, FACIAL);
+  porta(PA, true);
+  rodar(61000);
+  confere(buzzer(PA), "61 s aberta: buzzer tocando");
+  size_t m = marca(PORTARIA);
+  desligar(PA);  // queda rápida de energia na placa da A, com a porta aberta
+  rodar(300);
+  carregar(PA, &I_PORTA_A_R);
+  bool parou = false;
+  for (int k = 0; k < 100; k++) {
+    rodar(50);
+    parou = parou || !buzzer(PA);
+  }
+  confere(!parou && !logTem(PORTARIA, "alarme encerrado", m), "o buzzer segue tocando o tempo todo");
+  porta(PA, false);
+  rodar(1500);
+  confere(!buzzer(PA), "a porta fechou: o buzzer desliga");
+}
+
 int main(int argc, char** argv) {
   // simulador <n> [-v]: roda o cenário n (placas recém-ligadas); sem n, mostra quantos são.
   void (*cenarios[])() = {
@@ -1292,7 +1333,8 @@ int main(int argc, char** argv) {
       cenarioRoteadorCai, cenarioRoteadorCaiLiberada, cenarioRoteadorMudaCanal, cenarioOrdemDosCaminhos,
       cenarioSumiuNaPassagem, cenarioEntradaPresa, cenarioPortariaSomeNoPedido, cenarioBotaoDuasVezes,
       cenarioIpComEspNowNaFrente, cenarioForcadaDepoisLiberada, cenarioCedeuEEmpurrou, cenarioComandoIncerto,
-      cenarioSoABSabia, cenarioPortariaReiniciaSemAPorta};
+      cenarioSoABSabia, cenarioPortariaReiniciaSemAPorta, cenarioRecusaNaoSolta,
+      cenarioAlarmeReinicia};
   int total = sizeof(cenarios) / sizeof(cenarios[0]);
   if (argc < 2) {
     printf("%d\n", total);

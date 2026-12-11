@@ -72,6 +72,8 @@ simulador a reinicia (cenários 13, 14 e 20).
 | 38 | Regra "liberar": a A recebe o "abrir" e cai sem avisar ninguém; a portaria segura a B por 35 s |
 | 39 | Regra "liberar": a A abre e cai, e só a B sabia; a B recusa o "abrir" da portaria por 35 s |
 | 40 | Regra "liberar": a portaria reinicia com a A fora do ar e só solta a B depois de 35 s |
+| 41 | "Abrir" da A sem resposta, a portaria manda outro e a A recusa (atrasado): a B espera o estado da A |
+| 42 | A em alarme reinicia com a porta ainda aberta: o buzzer da portaria não para até ela fechar |
 
 O ESP-NOW fica ligado em todos os cenários, como no firmware, com fila, atraso e perda próprios (só os
 cenários 11 e 12 desligam os dois caminhos). Um quadro de ESP-NOW acima de 250 bytes conta como falha. A troca

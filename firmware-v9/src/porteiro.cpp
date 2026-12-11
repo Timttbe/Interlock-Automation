@@ -87,7 +87,10 @@ void enviarLiberar(uint8_t i, unsigned long agora) {
 void tratarEstadoPorta(uint8_t i, const char* dados, unsigned long agora) {
   PortaNaPortaria& p = portas[i];
   bool liberada = campoLogico(dados, "lib");
-  bool alarme = campoLogico(dados, "alm");
+  bool aberta = campoLogico(dados, "abe");
+  // A porta só encerra o alarme ao fechar: aberta sem alarme logo depois dele é ela que reiniciou (e o
+  // alarme dela recomeça). O buzzer segue até ela fechar.
+  bool alarme = campoLogico(dados, "alm") || (p.alarme && aberta);
   bool comBypass = campoLogico(dados, "lbp");
   Origem origem = campoOrigem(dados);
   char modo[4];
@@ -122,7 +125,7 @@ void tratarEstadoPorta(uint8_t i, const char* dados, unsigned long agora) {
   p.noticia.chegou(agora);
   p.liberacaoIncerta = false;
   p.liberada = liberada;
-  p.aberta = campoLogico(dados, "abe");
+  p.aberta = aberta;
   p.alarme = alarme;
   p.comBypass = comBypass;
   p.restanteMs = campoNumero(dados, "rest", 0);
@@ -174,7 +177,8 @@ void tratarResposta(uint8_t i, const char* dados, unsigned long agora) {
   p.resultado.aguardando = false;
   if (!campoLogico(dados, "ok")) {
     Motivo motivo = campoMotivo(dados);
-    if (p.reservaId == c.id) p.emLiberacao = false;  // senão, um pedido da porta renovou a reserva
+    // A reserva fica até o estado da porta (logo atrás): ela pode recusar este por já ter aceitado um
+    // anterior ("atrasado") que a portaria ainda não viu.
     if (resultadoDoComando) {
       p.resultado.liberou = false;
       p.resultado.motivo = motivo;

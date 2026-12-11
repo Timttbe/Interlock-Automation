@@ -40,8 +40,9 @@ bool horaPedida = false;
 
 bool temWifi() { return cfgRede.ssid[0] != 0; }
 
-void conectar(uint8_t canalAp = 0, const uint8_t* bssid = nullptr) {
-  if (!temWifi()) return;
+// Falso se o WiFi.begin recusou na hora (a associação nem começou).
+bool conectar(uint8_t canalAp = 0, const uint8_t* bssid = nullptr) {
+  if (!temWifi()) return false;
   if (cfgRede.dhcp) {
     WiFi.config(IPAddress(static_cast<uint32_t>(0)), IPAddress(static_cast<uint32_t>(0)),
                 IPAddress(static_cast<uint32_t>(0)));  // tudo zero = IP automático (DHCP)
@@ -49,7 +50,7 @@ void conectar(uint8_t canalAp = 0, const uint8_t* bssid = nullptr) {
     uint32_t dns = cfgRede.dns ? cfgRede.dns : cfgRede.gateway;
     WiFi.config(IPAddress(cfgRede.ip), IPAddress(cfgRede.gateway), IPAddress(cfgRede.mascara), IPAddress(dns));
   }
-  WiFi.begin(cfgRede.ssid, cfgRede.senha, canalAp, bssid);
+  return WiFi.begin(cfgRede.ssid, cfgRede.senha, canalAp, bssid) != WL_CONNECT_FAILED;
 }
 
 void ligarRedePropria(bool conectado) {
@@ -142,9 +143,9 @@ void buscarRoteador(unsigned long agora) {
       uint8_t mac[6];
       memcpy(mac, WiFi.BSSID(melhor), sizeof(mac));
       WiFi.scanDelete();
-      associando = true;
+      // Recusada na hora, a busca segue (senão 3 s sem ESP-NOW à toa).
+      associando = conectar(encontrado, mac);
       inicioAssociacao = agora;
-      conectar(encontrado, mac);
       return;
     }
     WiFi.scanDelete();
