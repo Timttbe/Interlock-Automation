@@ -67,7 +67,7 @@ const novaPorta = () => ({
   comunicando: true, liberadaAte: 0, comBypass: false, origem: 'facial', abriuNaLiberacao: false,
   aberta: false, sensorEm: Date.now(), contSensor: 0, facialEm: Date.now(), contFacial: 0,
   alarme: false, pedidoAte: 0, resultado: null,
-  cfg: {tempoAbertura: 5, tempoAlarme: 60},
+  cfg: {tempoAbertura: 5, tempoAlarme: 60, alarmeForcada: 0},
 });
 const portas = {A: novaPorta(), B: novaPorta()};
 // A regra "sem comunicação" é uma só, a da portaria; as portas copiam (porta.cpp, adotarRegra).
@@ -453,10 +453,13 @@ function servir(qual, pagina, json) {
         const abertura = Number(a.get('tempoAbertura')), alarme = Number(a.get('tempoAlarme'));
         if (!(abertura >= 1 && abertura <= 60)) return enviar(400, {ok: false, erro: 'Tempo de abertura: de 1 a 60 segundos.'});
         if (!(alarme >= 5 && alarme <= 3600)) return enviar(400, {ok: false, erro: 'Tempo do alarme: de 5 a 3600 segundos.'});
-        const c = portas[L].cfg;
+        const forcada = a.has('alarmeForcada') ? Number(a.get('alarmeForcada')) : NaN;
+        if (!(Number.isInteger(forcada) && forcada >= 0 && forcada <= 3600)) return enviar(400, {ok: false, erro: 'Alarme de porta forçada: de 0 (desligado) a 3600 segundos.'});
+        const c = portas[L].cfg, tf = s => (s ? `${s} s` : 'desligado');
         mudanca('abertura', `${c.tempoAbertura} s`, `${abertura} s`);
         mudanca('alarme', `${c.tempoAlarme} s`, `${alarme} s`);
-        Object.assign(c, {tempoAbertura: abertura, tempoAlarme: alarme});
+        mudanca('alarme de porta forçada', tf(c.alarmeForcada), tf(forcada));
+        Object.assign(c, {tempoAbertura: abertura, tempoAlarme: alarme, alarmeForcada: forcada});
       } else {
         if (!conta.admin) return enviar(403, {ok: false, erro: 'Só o admin pode fazer isso.'});
         if (!['0', '1'].includes(a.get('semComunicacao'))) return enviar(400, {ok: false, erro: 'Regra inválida: use 0 (bloquear) ou 1 (liberar).'});

@@ -40,7 +40,9 @@ typedef uint32_t (*FnVersaoContas)();
   uint32_t n##_versaoContas();                     \
   void n##_restaurarAdmin();                       \
   void n##_bypassPagina(int);                      \
-  void n##_tempoAbertura(int);
+  void n##_tempoAbertura(int);                     \
+  void n##_alarmeForcada(int);                     \
+  void n##_gravarOperacaoV1(int);
 INSTANCIA_EXTERNA(porteiro)
 INSTANCIA_EXTERNA(porteiro_r)
 INSTANCIA_EXTERNA(porta_a)
@@ -57,11 +59,14 @@ struct Instancia {
   FnVoid restaurarAdmin;
   FnRegra bypassPagina;
   FnRegra tempoAbertura;
+  FnRegra alarmeForcada;
+  FnRegra gravarOperacaoV1;
   bool usada;
 };
 #define INSTANCIA(n)                                                                                         \
   {n##_setup, n##_loop, n##_regra, n##_criarConta, n##_apagarConta, n##_definirSenha, n##_conferirSenha, \
-   n##_versaoContas, n##_restaurarAdmin, n##_bypassPagina, n##_tempoAbertura, false}
+   n##_versaoContas, n##_restaurarAdmin, n##_bypassPagina, n##_tempoAbertura, n##_alarmeForcada,         \
+   n##_gravarOperacaoV1, false}
 Instancia I_PORTEIRO = INSTANCIA(porteiro);
 Instancia I_PORTEIRO_R = INSTANCIA(porteiro_r);
 Instancia I_PORTA_A = INSTANCIA(porta_a);
@@ -312,6 +317,10 @@ void regra(int d, bool liberar) {
 void tempoAbertura(int d, int s) {  // como na página, só na memória (reiniciar volta ao gravado)
   atual = d;
   placas[d].inst->tempoAbertura(s);
+}
+void alarmeForcada(int d, int s) {  // como na página, e gravado (vale depois de reiniciar)
+  atual = d;
+  placas[d].inst->alarmeForcada(s);
 }
 
 void bypassPagina(bool ligar) {
@@ -786,6 +795,7 @@ void cenarioEstadoPerdido() {
 void cenarioPortaForcada() {
   titulo("Porta forçada (ou fio do sensor rompido): alarme na portaria em 3 s; empurrar no fim da liberação não conta");
   reiniciarTudo();
+  alarmeForcada(PA, 3);  // alarme de porta forçada ligado na página
   size_t m = marca(PA);
   porta(PA, true);
   rodar(300);
@@ -1219,6 +1229,7 @@ void cenarioIpComEspNowNaFrente() {
 void cenarioForcadaDepoisLiberada() {
   titulo("Porta forçada e logo liberada pela portaria: o alarme rápido continua");
   reiniciarTudo();
+  alarmeForcada(PA, 3);  // alarme de porta forçada ligado na página
   rodar(1500);
   size_t m = marca(PA);
   porta(PA, true);  // abre sem estar liberada
@@ -1235,6 +1246,7 @@ void cenarioForcadaDepoisLiberada() {
 void cenarioCedeuEEmpurrou() {
   titulo("Bypass desliga, a B cede e alguém empurra logo depois: é forçada, não fim de passagem");
   reiniciarTudo();
+  alarmeForcada(PB, 3);  // alarme de porta forçada ligado na página
   placas[PORTARIA].entrada[CHAVE] = 0;
   bypassEsperado = true;
   rodar(300);
@@ -1356,6 +1368,7 @@ void cenarioAlarmeReinicia() {
 void cenarioAlarmeFechouSemAviso() {
   titulo("A em alarme fecha, mas o 'fechada' some; logo é liberada e aberta: o buzzer não toca na passagem");
   reiniciarTudo();
+  alarmeForcada(PA, 3);  // alarme de porta forçada ligado na página
   porta(PA, true);  // aberta sem liberação
   rodar(4000);
   confere(buzzer(PA), "alarme de porta forçada na portaria");
@@ -1453,6 +1466,7 @@ void cenarioFlashFalha() {
 void cenarioPortaReiniciaNaPassagem() {
   titulo("A reinicia liberada e aberta: volta travada, a B segue bloqueada e o alarme rápido toca");
   reiniciarTudo();
+  alarmeForcada(PA, 3);  // alarme de porta forçada ligado na página
   acionar(PA, FACIAL);
   porta(PA, true);
   rodar(300);
@@ -1757,6 +1771,33 @@ void cenarioEstadoAtrasadoNaoApagaComando() {
   confere(!liberada(PA) && liberada(PB) && maiorSobreposicao == 0, "a A voltou travada: a reserva acaba e a B abre");
 }
 
+void cenarioAlarmeForcadaPadrao() {
+  titulo("Atualização da 8.0.3: os tempos gravados ficam, e a porta forçada só dá alarme no tempo de alarme");
+  reiniciarTudo();
+  atual = PA;
+  placas[PA].inst->gravarOperacaoV1(20);  // como a 8.0.3 gravou: abertura de 20 s, alarme em 60 s
+  desligar(PA);
+  rodar(100);
+  carregar(PA, &I_PORTA_A_R);
+  rodar(1500);
+  confere(!logTem(PA, "gravada inválida"), "o registro da 8.0.3 foi lido");
+  acionar(PA, FACIAL);
+  rodar(15000);
+  confere(liberada(PA), "o tempo de abertura de 20 s ficou");
+  rodar(6000);
+  confere(!liberada(PA), "e acabou");
+  rodar(3000);
+  size_t m = marca(PA);
+  porta(PA, true);  // forçada
+  rodar(5000);
+  confere(logTem(PA, "abriu sem estar liberada", m) && !buzzer(PA), "alarme de porta forçada desligado: 5 s sem buzzer");
+  rodar(56000);
+  confere(buzzer(PA) && logTem(PA, "ALARME: porta aberta há mais de 60 s", m), "o alarme vem no tempo de alarme");
+  porta(PA, false);
+  rodar(300);
+  confere(!buzzer(PA), "fechou: alarme encerrado");
+}
+
 int main(int argc, char** argv) {
   // simulador <n> [-v]: roda o cenário n (placas recém-ligadas); sem n, mostra quantos são.
   void (*cenarios[])() = {
@@ -1776,7 +1817,8 @@ int main(int argc, char** argv) {
       cenarioCadaCaminhoSozinho, cenarioFacialAtivoNoBoot,
       cenarioLiberadaPorMaisTempo, cenarioLiberadaPorMaisTempoSemPortaria, cenarioComandoIncertoTempoLongo,
       cenarioBotaoNaLiberacaoPropria, cenarioPortariaReiniciaNaLiberacaoLonga, cenarioPortaReiniciaNaLiberacaoLonga,
-      cenarioPortaReiniciaComPortariaSabendo, cenarioComandoIncertoTempoMudou, cenarioEstadoAtrasadoNaoApagaComando};
+      cenarioPortaReiniciaComPortariaSabendo, cenarioComandoIncertoTempoMudou, cenarioEstadoAtrasadoNaoApagaComando,
+      cenarioAlarmeForcadaPadrao};
   int total = sizeof(cenarios) / sizeof(cenarios[0]);
   if (argc < 2) {
     printf("%d\n", total);

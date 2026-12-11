@@ -19,7 +19,15 @@ const char* const ESPACO = "itl8";
 // Suba a versão: o registro antigo deixa de valer e a placa volta ao padrão daquele grupo.
 constexpr uint32_t MAGIC_REDE = 0x524C5449, MAGIC_OPERACAO = 0x4F4C5449, MAGIC_PLACA = 0x504C5449,
                    MAGIC_SEGREDOS = 0x534C5449;
-constexpr uint16_t VERSAO_REDE = 1, VERSAO_OPERACAO = 1, VERSAO_PLACA = 1, VERSAO_SEGREDOS = 1;
+constexpr uint16_t VERSAO_REDE = 1, VERSAO_OPERACAO = 2, VERSAO_PLACA = 1, VERSAO_SEGREDOS = 1;
+// Funcionamento até a 8.0.3 (versão 1): sem o alarme de porta forçada. Lido uma vez para não perder os tempos
+// e a regra na atualização; a versão 2 só é gravada quando alguém salvar. Assim, voltar para a 8.0.3 sem ter
+// salvo nada ainda encontra o registro dela.
+struct ConfigOperacaoV1 {
+  uint16_t tempoAberturaS;
+  uint16_t tempoAlarmeS;
+  bool liberarSemComunicacao;
+};
 
 template <typename T>
 bool ler(Preferences& p, const char* chave, uint32_t magic, uint16_t versao, T& destino) {
@@ -60,6 +68,7 @@ void operacaoDeFabrica() {
   cfgOperacao.tempoAberturaS = TEMPO_ABERTURA_PADRAO_S;
   cfgOperacao.tempoAlarmeS = TEMPO_ALARME_PADRAO_S;
   cfgOperacao.liberarSemComunicacao = LIBERAR_SEM_COMUNICACAO_PADRAO;
+  cfgOperacao.alarmeForcadaS = ALARME_FORCADA_PADRAO_S;
 }
 
 void segredosDeFabrica() {
@@ -116,8 +125,15 @@ void carregarConfiguracao() {
     registrar("Configuração de rede gravada inválida: valendo a de fábrica");
   }
   if (p.isKey("oper") && !ler(p, "oper", MAGIC_OPERACAO, VERSAO_OPERACAO, cfgOperacao)) {
+    ConfigOperacaoV1 v1;
     operacaoDeFabrica();
-    registrar("Configuração de funcionamento gravada inválida: valendo a de fábrica");
+    if (ler(p, "oper", MAGIC_OPERACAO, 1, v1)) {
+      cfgOperacao.tempoAberturaS = v1.tempoAberturaS;
+      cfgOperacao.tempoAlarmeS = v1.tempoAlarmeS;
+      cfgOperacao.liberarSemComunicacao = v1.liberarSemComunicacao;
+    } else {
+      registrar("Configuração de funcionamento gravada inválida: valendo a de fábrica");
+    }
   }
   if (p.isKey("placa") && !ler(p, "placa", MAGIC_PLACA, VERSAO_PLACA, cfgPlaca)) {
     cfgPlaca.papel = PAPEL_NAO_DEFINIDO;
@@ -135,6 +151,7 @@ void carregarConfiguracao() {
   cfgRede.ssid[sizeof(cfgRede.ssid) - 1] = cfgRede.senha[sizeof(cfgRede.senha) - 1] = 0;
   cfgOperacao.tempoAberturaS = constrain(cfgOperacao.tempoAberturaS, TEMPO_ABERTURA_MIN_S, TEMPO_ABERTURA_MAX_S);
   cfgOperacao.tempoAlarmeS = constrain(cfgOperacao.tempoAlarmeS, TEMPO_ALARME_MIN_S, TEMPO_ALARME_MAX_S);
+  if (cfgOperacao.alarmeForcadaS > TEMPO_ALARME_MAX_S) cfgOperacao.alarmeForcadaS = 0;
   if (cfgPlaca.papel >= NUM_PAPEIS) cfgPlaca.papel = PAPEL_NAO_DEFINIDO;
   segredos.senhaRedePropria[sizeof(segredos.senhaRedePropria) - 1] = 0;
   segredos.chaveGrupo[sizeof(segredos.chaveGrupo) - 1] = 0;

@@ -93,6 +93,23 @@ void JUNTA(INSTANCIA, _setup)() { INSTANCIA::setup(); }
 void JUNTA(INSTANCIA, _loop)() { INSTANCIA::loop(); }
 void JUNTA(INSTANCIA, _regra)(int liberar) { INSTANCIA::cfgOperacao.liberarSemComunicacao = liberar != 0; }
 void JUNTA(INSTANCIA, _tempoAbertura)(int s) { INSTANCIA::cfgOperacao.tempoAberturaS = s; }
+void JUNTA(INSTANCIA, _alarmeForcada)(int s) {
+  INSTANCIA::cfgOperacao.alarmeForcadaS = s;
+  INSTANCIA::salvarOperacao();
+}
+// Grava na NVS simulada o funcionamento como a 8.0.3 gravava (versão 1), para o cenário da atualização.
+void JUNTA(INSTANCIA, _gravarOperacaoV1)(int abertura) {
+  struct {
+    uint16_t abertura, alarme;
+    bool liberar;
+  } v1 = {static_cast<uint16_t>(abertura), 60, true};
+  uint8_t bloco[sizeof(v1) + INSTANCIA::TAM_EXTRA_REGISTRO];
+  size_t n = INSTANCIA::montarRegistro(0x4F4C5449, 1, &v1, sizeof(v1), bloco, sizeof(bloco));
+  Preferences p;
+  p.begin("itl8", false);
+  p.putBytes("oper", bloco, n);
+  p.end();
+}
 // Contas, para o cenário de cópia da portaria para as portas
 bool JUNTA(INSTANCIA, _criarConta)(const char* nome, const char* senha) {
   return INSTANCIA::criarConta(nome, senha, "simulador").isEmpty();

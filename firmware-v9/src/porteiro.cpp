@@ -9,7 +9,7 @@
 // ou que não o aceita mais (tratarEstadoPorta).
 //
 // O buzzer de cada porta toca enquanto ela avisa que está aberta há mais que o tempo de alarme (ou aberta
-// sem liberação: ALARME_FORCADA_MS). Se ela sumir em alarme, segue tocando; se sumir aberta, dá um toque
+// sem liberação: o alarme de porta forçada da página dela). Se ela sumir em alarme, segue tocando; se sumir aberta, dá um toque
 // curto a cada 2 s. Nos dois casos, até ela voltar a comunicar.
 
 #include "porteiro.h"

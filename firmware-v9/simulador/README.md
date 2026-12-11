@@ -46,7 +46,7 @@ simulador a reinicia (cenários 13, 14 e 20).
 | 11, 12 | Rádio sem comunicação em todas (sem Wi-Fi e sem ESP-NOW), regras "liberar" e "bloquear" (mudada só na portaria: as portas copiam) |
 | 13 | Portaria reinicia no meio do uso: logo depois de ligar ela só decide se já ouviu a outra porta, e a porta nunca decide sozinha com ela no ar |
 | 14 | Ataque: mensagem "abrir" gravada e reenviada, alterada, e depois de a porta reiniciar |
-| 15 | Porta forçada (ou fio do sensor rompido): alarme na portaria em 3 s; abrir no instante em que a liberação acaba não conta; aberta por 60 s, alarme normal |
+| 15 | Porta forçada (ou fio do sensor rompido), com o alarme de porta forçada em 3 s: alarme na portaria em 3 s; abrir no instante em que a liberação acaba não conta; aberta por 60 s, alarme normal |
 | 16 | Wi-Fi ruim (30% de perda) no uso normal |
 | 17 | Contador `millis()` estourando (placa ligada há 49,7 dias) |
 | 18 | Sem portaria e com 25% de perda, facial nas duas quase juntos |
@@ -91,6 +91,7 @@ simulador a reinicia (cenários 13, 14 e 20).
 | 57 | Regra "liberar": a B morreu travada há tempo e a A reinicia; vale o que a portaria sabe e a A abre logo |
 | 58 | Regra "liberar": a A muda para 60 s de abertura e o estado novo se perde; com o "abrir" sem resposta, a portaria segura a B 65 s |
 | 59 | "Abrir" sem resposta e um estado da A de antes dele chega atrasado: a portaria não solta a B (regra "bloquear"); quando a A volta travada, solta |
+| 60 | Atualização da 8.0.3: o registro de funcionamento dela é lido (abertura de 20 s fica); com o alarme de porta forçada no padrão (0), a porta forçada só dá alarme no tempo de alarme |
 
 O ESP-NOW fica ligado em todos os cenários, como no firmware, com fila, atraso e perda próprios (só os
 cenários 11 e 12 desligam os dois caminhos). Um quadro de ESP-NOW acima de 250 bytes conta como falha. A troca

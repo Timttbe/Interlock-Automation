@@ -23,6 +23,8 @@ static const char CORPO_PORTA[] = R"HTML(
 <form class="card estreito" id="formOp">
 <label style="margin-top:0">Tempo de abertura (segundos)<input name="tempoAbertura" type="number" min="1" max="60" required></label>
 <label>Buzzer na portaria com a porta aberta há mais de (segundos)<input name="tempoAlarme" type="number" min="5" max="3600" required></label>
+<label>Porta aberta sem liberação (forçada): buzzer em (segundos, 0 = desligado)<input name="alarmeForcada" type="number" min="0" max="3600" required></label>
+<div class="dica">Com 0, a porta forçada dá o alarme no tempo de cima, como uma porta esquecida aberta. Com um valor menor, ela avisa antes. Abrir logo depois de travar (fim da passagem) não conta como forçada.</div>
 <div class="dica">A regra para quando falta comunicação é definida na página da portaria e vale para as três placas. Com a portaria fora do ar, mas a outra porta comunicando, as duas portas continuam se respeitando sozinhas.</div>
 <button>Salvar</button>
 </form>
@@ -57,10 +59,10 @@ function desenhar(e){
     linha(o.nome,!o.comunicando?pill('sem comunicação','perigo'):o.aberta?pill('aberta','aviso'):o.liberada?pill('liberada','aviso'):pill('fechada','ok'))+
     linha('Sem comunicação (regra da portaria)',p.cfg.liberarSemComunicacao?'libera':'bloqueia');
   $('#entradas').innerHTML=listaES(p.entradas)+listaES(p.saidas);
-  const tempos=p.cfg.tempoAbertura+'/'+p.cfg.tempoAlarme;
+  const tempos=p.cfg.tempoAbertura+'/'+p.cfg.tempoAlarme+'/'+p.cfg.alarmeForcada;
   if(!opPreenchido||(!opSujo&&tempos!==opVisto)){
     const f=$('#formOp');
-    f.tempoAbertura.value=p.cfg.tempoAbertura;f.tempoAlarme.value=p.cfg.tempoAlarme;
+    f.tempoAbertura.value=p.cfg.tempoAbertura;f.tempoAlarme.value=p.cfg.tempoAlarme;f.alarmeForcada.value=p.cfg.alarmeForcada;
     opPreenchido=true}
   opVisto=tempos;  // mesmo com o formulário mexido: o aviso compara com o valor atual da placa
   const c=e.contas;

@@ -42,7 +42,7 @@ Saida sinaleira(PINO_SINALEIRA, RELE_ATIVO_EM);
 
 EstadoPorta est;
 bool abriuNaLiberacao = false;  // o sensor abriu durante a liberação: trava quando fechar
-bool abriuSemLiberacao = false;  // aberta sem liberação, ou já aberta ao ligar: alarme em ALARME_FORCADA_MS
+bool abriuSemLiberacao = false;  // aberta sem liberação, ou já aberta ao ligar: alarme em cfgOperacao.alarmeForcadaS
 bool toleraAbertura = false;  // travou no fim normal da passagem: abrir logo depois não é forçada
 unsigned long travouEm = 0;
 
@@ -356,8 +356,9 @@ void atualizar(unsigned long agora) {
   if (est.liberada && agora - est.liberadaEm >= est.duracaoMs) travar("tempo de abertura acabou", true);
 
   unsigned long limiteAlarme = cfgOperacao.tempoAlarmeS * 1000UL;
-  bool forcada = abriuSemLiberacao && ALARME_FORCADA_MS < limiteAlarme;
-  if (forcada) limiteAlarme = ALARME_FORCADA_MS;
+  unsigned long limiteForcada = cfgOperacao.alarmeForcadaS * 1000UL;
+  bool forcada = abriuSemLiberacao && limiteForcada > 0 && limiteForcada < limiteAlarme;
+  if (forcada) limiteAlarme = limiteForcada;
   if (!est.alarme && sensor.ativa() && agora - sensor.mudouEm() >= limiteAlarme) {
     est.alarme = true;
     agenda.mudou();

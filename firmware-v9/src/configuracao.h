@@ -22,6 +22,7 @@ struct ConfigOperacao {
   uint16_t tempoAberturaS;
   uint16_t tempoAlarmeS;
   bool liberarSemComunicacao;
+  uint16_t alarmeForcadaS;  // porta aberta sem liberação: alarme neste tempo (0 = só no tempo de alarme)
 };
 
 struct ConfigPlaca {

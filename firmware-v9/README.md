@@ -169,7 +169,7 @@ registro estragado, texto comprido, falha da flash, gravação que falha no meio
 Precisa de gcc e g++ no PATH (MSYS2/MinGW). O ambiente liga tudo estático (`scripts/testes_pc.py`) para
 não depender das DLLs do compilador.
 
-O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 60 cenários, e serve as
+O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 61 cenários, e serve as
 páginas para ver sem placa nenhuma.
 
 Antes de gravar nas placas: compile os dois ambientes, rode os testes, rode o simulador com os dois perfis
@@ -209,8 +209,9 @@ projetos está no documento dela: [esp32-32e-2ch](docs/hardware/esp32-32e-2ch.md
       a memória (mínimo e maior bloco) na página continua parecida com a da primeira hora.
 - [ ] **Roteador sem DHCP (9.0.0):** com o DHCP do roteador desligado, a placa associa, espera 15 s e procura
       de novo, com o ESP-NOW funcionando entre as placas.
-- [ ] **Porta forçada (9.0.0):** abrir sem liberação, e com a botoeira de emergência, dá o alarme na portaria
-      em 3 s. Abrir até 2 s depois do fim de uma liberação não dá.
+- [ ] **Porta forçada (9.0.0):** com 3 s em "Porta aberta sem liberação" (Funcionamento, página da porta),
+      abrir sem liberação, e com a botoeira de emergência, dá o alarme na portaria em 3 s. Abrir até 2 s
+      depois do fim de uma liberação não dá. Com 0 (padrão), o alarme vem no tempo de alarme.
 - [ ] **Renovação no fim (9.0.0):** facial de novo no último instante da liberação, várias vezes seguidas: a
       porta nunca fica solta depois do tempo (temporizador do relé e laço na mesma seção crítica).
 - [ ] **Rede própria com celular conectado (9.0.0):** com um celular na rede própria da placa, o roteador
@@ -366,8 +367,12 @@ Roteador fora do ar:
 
 Prevenções (análise de falhas do Kiro, conferida no código e no simulador):
 - Porta aberta sem ter sido liberada (forçada, botoeira de emergência, eletroímã sem força, relé colado, ou já
-  aberta quando a placa liga) dá o alarme na portaria em 3 s (`ALARME_FORCADA_MS`), não em 60 s. Abrir até
-  2 s depois de travar ainda conta como a mesma passagem (`TOLERANCIA_FIM_LIBERACAO_MS`).
+  aberta quando a placa liga) pode dar o alarme na portaria antes do tempo de alarme: campo "Porta aberta sem
+  liberação" em Funcionamento, na página da porta. Vem desligado (0: o alarme vem no tempo de alarme, como na
+  8.0.3); quem quiser o alarme rápido põe, por exemplo, 3 s. Abrir até 2 s depois de travar ainda conta como a
+  mesma passagem (`TOLERANCIA_FIM_LIBERACAO_MS`). O registro de funcionamento ganhou esse campo (versão 2); o
+  da 8.0.3 é lido na atualização sem perder os tempos nem a regra, e só é regravado quando alguém salvar
+  Funcionamento (até lá, voltar para a 8.0.3 encontra o registro dela).
 - Buzzer da portaria: uma porta que some em alarme (placa sem energia, rádio cortado) segue tocando; uma que
   some aberta dá um toque curto a cada 2 s. Nos dois casos, até ela voltar a comunicar (reiniciar a portaria
   também cala). Antes o buzzer calava, como se a porta tivesse fechado.

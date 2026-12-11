@@ -33,15 +33,20 @@ void tratarOperacao() {
   if (!exigirLogin(&usuario)) return;
   long abertura = servidor.arg("tempoAbertura").toInt();
   long alarme = servidor.arg("tempoAlarme").toInt();
+  long forcada = servidor.arg("alarmeForcada").toInt();
   if (abertura < TEMPO_ABERTURA_MIN_S || abertura > TEMPO_ABERTURA_MAX_S) {
     return responderErro("Tempo de abertura: de 1 a 60 segundos.");
   }
   if (alarme < TEMPO_ALARME_MIN_S || alarme > TEMPO_ALARME_MAX_S) {
     return responderErro("Tempo do alarme: de 5 a 3600 segundos.");
   }
+  if (!servidor.hasArg("alarmeForcada") || forcada < 0 || forcada > TEMPO_ALARME_MAX_S) {
+    return responderErro("Alarme de porta forçada: de 0 (desligado) a 3600 segundos.");
+  }
   ConfigOperacao anterior = cfgOperacao;
   cfgOperacao.tempoAberturaS = abertura;
   cfgOperacao.tempoAlarmeS = alarme;  // a regra "sem comunicação" vem da portaria (porta.cpp)
+  cfgOperacao.alarmeForcadaS = forcada;
   if (!salvarOperacao()) {
     cfgOperacao = anterior;
     return responderErro("Não consegui gravar na flash. Nada mudou.");
@@ -50,6 +55,9 @@ void tratarOperacao() {
                    String(cfgOperacao.tempoAberturaS) + " s");
   registrarMudanca("Funcionamento", usuario, "alarme", String(anterior.tempoAlarmeS) + " s",
                    String(cfgOperacao.tempoAlarmeS) + " s");
+  auto textoForcada = [](uint16_t s) { return s ? String(s) + " s" : String("desligado"); };
+  registrarMudanca("Funcionamento", usuario, "alarme de porta forçada", textoForcada(anterior.alarmeForcadaS),
+                   textoForcada(cfgOperacao.alarmeForcadaS));
   responderOk("Salvo. Já está valendo.");
 }
 
@@ -105,6 +113,7 @@ void json(JsonEscritor& j, unsigned long agora) {
   j.abrirObjeto("cfg");
   j.numero("tempoAbertura", cfgOperacao.tempoAberturaS);
   j.numero("tempoAlarme", cfgOperacao.tempoAlarmeS);
+  j.numero("alarmeForcada", cfgOperacao.alarmeForcadaS);
   j.logico("liberarSemComunicacao", cfgOperacao.liberarSemComunicacao);
   j.fecharObjeto();
   j.fecharObjeto();
