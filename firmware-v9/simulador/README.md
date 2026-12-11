@@ -91,10 +91,10 @@ simulador a reinicia (cenários 13, 14 e 20).
 | 57 | Regra "liberar": a B morreu travada há tempo e a A reinicia; vale o que a portaria sabe e a A abre logo |
 | 58 | Regra "liberar": a A muda para 60 s de abertura e o estado novo se perde; com o "abrir" sem resposta, a portaria segura a B 65 s |
 | 59 | "Abrir" sem resposta e um estado da A de antes dele chega atrasado: a portaria não solta a B (regra "bloquear"); quando a A volta travada, solta |
-| 60 | Atualização da 8.0.3: o registro de funcionamento dela é lido (abertura de 20 s fica); com o alarme de porta forçada no padrão (0), a porta forçada só dá alarme no tempo de alarme |
-| 61 | Firmware novo (OTA) com o roteador fora: confirmado em 60 s conversando com as outras placas pelo ESP-NOW |
+| 60 | Atualização da 8.0.3: o registro de funcionamento dela é lido (abertura de 20 s fica); com o alarme de porta forçada no padrão (0), a porta forçada só dá alarme no tempo de alarme; depois de salvar na 9.0.0, o registro continua legível pela 8.0.3 |
+| 61 | Firmware novo (OTA) com o roteador fora: confirmado com a rede própria no ar (para um OTA de correção) e as outras placas conversando pelo ESP-NOW |
 | 62 | Firmware novo sem roteador e sem as outras placas: não confirma, e em 5 min tenta voltar ao anterior |
-| 63 | Permissões por conta: escolhidas na portaria, copiadas para as portas, mantidas na troca de senha e no reinício; lista sem o campo `p` (portaria 8.0.3) aceita com tudo liberado; `p` com tamanho errado recusa a lista |
+| 63 | Permissões por conta: escolhidas na portaria, copiadas para as portas, mantidas na troca de senha e no reinício; lista sem o campo `p` (portaria 8.0.3) aceita com tudo liberado; `p` com tamanho errado recusa a lista; a lista gravada só tem nível 0 ou 1, como a 8.0.3 espera |
 
 O ESP-NOW fica ligado em todos os cenários, como no firmware, com fila, atraso e perda próprios (só os
 cenários 11 e 12 desligam os dois caminhos). Um quadro de ESP-NOW acima de 250 bytes conta como falha. A troca

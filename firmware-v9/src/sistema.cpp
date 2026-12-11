@@ -63,19 +63,21 @@ void conferirFirmwareNovo() {
                      estado == ESP_OTA_IMG_PENDING_VERIFY;
 }
 
-// Rede que confirma um firmware novo, ou nullptr. Conversar com outra placa (UDP ou ESP-NOW) prova que o
-// intertravamento funciona, mesmo com o roteador caindo e voltando, e sem Wi-Fi a rede própria liga sozinha
-// para um OTA de correção. Sem outra placa, com Wi-Fi configurado, só ele: a rede própria liga depois de
-// AP_SEM_WIFI_MS sem Wi-Fi e confirmaria um firmware que não conecta em nada.
+// Rede que confirma um firmware novo, ou nullptr. Sempre com um caminho para um OTA de correção: o Wi-Fi, ou a
+// rede própria no ar. Com Wi-Fi configurado e fora (roteador caindo), a rede própria só vale junto com outra
+// placa conversando (UDP ou ESP-NOW), que prova o intertravamento: sozinha, ela liga depois de AP_SEM_WIFI_MS
+// e confirmaria um firmware que não conecta em nada.
 const char* redeConfirma() {
+  if (wifiConectado()) return "com o Wi-Fi no ar";
+  if (!redePropriaLigada()) return nullptr;
+  if (!cfgRede.ssid[0]) return "com a rede própria no ar";
   if (papelDefinido()) {
     for (uint8_t i = 0; i < NUM_PAPEIS; i++) {
       Papel p = static_cast<Papel>(i);
-      if (p != meuPapel() && parOnline(p)) return "conversando com outra placa";
+      if (p != meuPapel() && parOnline(p)) return "conversando com outra placa, com a rede própria no ar";
     }
   }
-  if (cfgRede.ssid[0]) return wifiConectado() ? "com o Wi-Fi no ar" : nullptr;
-  return redePropriaLigada() ? "com a rede própria no ar" : nullptr;
+  return nullptr;
 }
 
 // Reiniciar (ou voltar o firmware) com a porta liberada a travaria no meio da passagem, e com ela aberta

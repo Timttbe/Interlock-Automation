@@ -37,9 +37,9 @@ static_assert(PRAZO_ASSOCIACAO_MESMO_CANAL_MS + INTERVALO_ESTADO_MS + 250 < SEM_
 static_assert(PRAZO_ASSOCIACAO_MS + INTERVALO_ESTADO_MS + 250 < SEM_COMUNICACAO_MS,
               "a placa sumiria durante a associação num canal novo");
 bool associandoOutroCanal = false;
-// Motivo da última desconexão, anotado pelo evento do Wi-Fi (outra tarefa); o registro sai em atualizarWifi().
-volatile uint8_t motivoQueda = 0;
-volatile int8_t sinalQueda = 0;
+// Última desconexão, anotada pelo evento do Wi-Fi (outra tarefa) numa escrita só: motivo nos 8 bits de baixo,
+// sinal (int8_t) nos 8 seguintes. O registro sai em atualizarWifi().
+volatile uint32_t ultimaQueda = 0;
 volatile uint32_t eventosQueda = 0;
 uint32_t eventosVistos = 0;
 bool quedaPendente = false;
@@ -212,8 +212,8 @@ void iniciarWifi() {
   WiFi.setHostname(host);        // precisa vir antes do WiFi.mode()
   WiFi.onEvent(
       [](arduino_event_id_t, arduino_event_info_t info) {
-        motivoQueda = info.wifi_sta_disconnected.reason;
-        sinalQueda = info.wifi_sta_disconnected.rssi;
+        ultimaQueda = (info.wifi_sta_disconnected.reason & 0xFFu) |
+                      static_cast<uint32_t>(static_cast<uint8_t>(info.wifi_sta_disconnected.rssi)) << 8;
         eventosQueda = eventosQueda + 1;
       },
       ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
@@ -248,6 +248,9 @@ void iniciarWifi() {
 }
 
 void atualizarWifi(unsigned long agora) {
+  // Lido antes do status: um evento que chegue depois daqui fica para a próxima volta, em vez de ser engolido
+  // no fim desta como se fosse de antes da queda.
+  const uint32_t eventos = eventosQueda;
   bool conectado = WiFi.status() == WL_CONNECTED;
   if (conectado && !conectadoAntes) {
     conectadoDesde = agora;
@@ -272,18 +275,20 @@ void atualizarWifi(unsigned long agora) {
     quedaPendente = true;
   }
   // O evento com o motivo pode chegar um pouco depois do status: espera por ele até 1 s.
-  if (quedaPendente && (eventosQueda != eventosVistos || agora - semWifiDesde >= 1000)) {
+  if (quedaPendente && (eventos != eventosVistos || agora - semWifiDesde >= 1000)) {
     quedaPendente = false;
     quedas++;
-    if (eventosQueda != eventosVistos) {
-      uint8_t motivo = motivoQueda;
+    if (eventos != eventosVistos) {
+      const uint32_t q = ultimaQueda;
+      const uint8_t motivo = q & 0xFF;
+      const int8_t sinal = static_cast<int8_t>(q >> 8);
       registrar("Wi-Fi caiu: %s (motivo %u), sinal %d dBm; %u queda(s) desde que ligou",
-                WiFi.disconnectReasonName(static_cast<wifi_err_reason_t>(motivo)), motivo, sinalQueda, quedas);
+                WiFi.disconnectReasonName(static_cast<wifi_err_reason_t>(motivo)), motivo, sinal, quedas);
     } else {
       registrar("Wi-Fi caiu sem motivo do driver; %u queda(s) desde que ligou", quedas);
     }
   }
-  if (conectado) eventosVistos = eventosQueda;
+  if (conectado) eventosVistos = eventos;
   conectadoAntes = conectado;
   // Apaga de vez: comparar o tempo a cada consulta voltaria a dar "recém" quando o millis() desse a volta.
   if (recemConectado && (!conectado || agora - conectadoDesde >= INICIANDO_MS)) recemConectado = false;

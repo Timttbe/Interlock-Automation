@@ -68,19 +68,22 @@ int receberEspNow(char* dados) {
 void iniciarWifi() {}
 bool wifiConectado() { return sim::host()->wifiConectado(sim::dispositivo()); }
 // A janela de "recém conectado" igual à do rede_wifi.cpp (iniciando, em sistema.cpp).
-bool simConectadoAntes = false, simRecemConectado = false;
-unsigned long simConectadoDesde = 0;
+bool simConectadoAntes = false, simRecemConectado = false, simRedePropria = false;
+unsigned long simConectadoDesde = 0, simSemWifiDesde = 0;
 void atualizarWifi(unsigned long agora) {
   bool conectado = wifiConectado();
   if (conectado && !simConectadoAntes) {
     simConectadoDesde = agora;
     simRecemConectado = true;
   }
+  if (!conectado && simConectadoAntes) simSemWifiDesde = agora;
+  // A rede própria como no rede_wifi.cpp: liga depois de AP_SEM_WIFI_MS sem Wi-Fi e desliga quando ele volta.
+  simRedePropria = !conectado && agora - simSemWifiDesde >= AP_SEM_WIFI_MS;
   simConectadoAntes = conectado;
   if (simRecemConectado && (!conectado || agora - simConectadoDesde >= INICIANDO_MS)) simRecemConectado = false;
 }
 bool wifiRecemConectado() { return simRecemConectado; }
-bool redePropriaLigada() { return false; }
+bool redePropriaLigada() { return simRedePropria; }
 uint8_t clientesRedePropria() { return 0; }
 IPAddress ipRedePropria() { return IPAddress(192, 168, 4, 1); }
 const char* nomeHost() { return "sim"; }
@@ -118,6 +121,25 @@ bool JUNTA(INSTANCIA, _definirPermissoes)(const char* nome, int permissoes) {
   return INSTANCIA::definirPermissoes(nome, permissoes, "simulador").isEmpty();
 }
 int JUNTA(INSTANCIA, _permissoes)(const char* nome) { return INSTANCIA::permissoesDaConta(nome); }
+// O que a 8.0.3 leria da NVS desta placa (voltando o firmware): o tempo de abertura do "oper" (ou -1 se o
+// registro não for o dela), e se a "lista" de contas só tem nível 0 ou 1 (a 8.0.3 manda '0' + nível às portas).
+int JUNTA(INSTANCIA, _aberturaComoNa803)() {
+  Preferences p;
+  p.begin("itl8", true);
+  INSTANCIA::ConfigOperacaoGravada o;
+  return INSTANCIA::ler(p, "oper", INSTANCIA::MAGIC_OPERACAO, 1, o) ? o.tempoAberturaS : -1;
+}
+int JUNTA(INSTANCIA, _contasComoNa803)() {
+  static uint8_t bloco[sizeof(INSTANCIA::ListaContas) + INSTANCIA::TAM_EXTRA_REGISTRO];
+  static INSTANCIA::ListaContas l;
+  Preferences p;
+  p.begin("itl8c", true);
+  if (p.getBytes("lista", bloco, sizeof(bloco)) != sizeof(bloco) ||
+      !INSTANCIA::abrirRegistro(INSTANCIA::MAGIC_CONTAS, 1, bloco, sizeof(bloco), &l, sizeof(l))) return 0;
+  for (uint8_t i = 0; i < l.total; i++)
+    if (l.contas[i].nivel > 1) return 0;
+  return 1;
+}
 // A cópia das contas como a portaria manda, e a porta recebendo uma (cenário da portaria na 8.0.3).
 void JUNTA(INSTANCIA, _mensagemContas)(char* saida, int n) { strlcpy(saida, INSTANCIA::contasParaMensagem().c_str(), n); }
 bool JUNTA(INSTANCIA, _receberContas)(const char* dados) { return INSTANCIA::contasDaMensagem(dados); }

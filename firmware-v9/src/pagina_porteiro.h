@@ -120,7 +120,7 @@ $('#listaContas').onchange=ev=>{
   const c=ev.target.dataset.conta;if(!c)return;
   const dados={nome:c};
   $('#listaContas').querySelectorAll('input[data-conta]').forEach(i=>{if(i.dataset.conta===c)dados[i.name]=i.checked?'1':'0'});
-  acao('/api/contas/permissoes',dados)};
+  acao('/api/contas/permissoes',dados).then(j=>{if(!j)contasDesenhadas=''})};  // falhou: a próxima consulta volta ao valor da placa
 $('#formNovaConta').onsubmit=async ev=>{
   ev.preventDefault();
   if(await acao('/api/contas/criar',new FormData(ev.target)))ev.target.reset()};  // reset volta as caixas a marcadas

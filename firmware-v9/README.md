@@ -122,7 +122,7 @@ contas. O diário continua.
 |---|---|
 | Programa travado por 15 s | O watchdog reinicia a placa. Reiniciando, o relé desliga e a porta trava |
 | 4 reinícios seguidos por falha (erro no programa, watchdog ou queda de tensão) | Modo seguro: a placa não conversa com as outras, que a veem como sem comunicação e seguem a regra "sem comunicação". A página e o OTA continuam no ar. Sai pela página (Sistema) ou desligando da energia |
-| Firmware novo instável | Ele só é confirmado depois de 60 s ligado e conversando com outra placa (pelo roteador ou pelo ESP-NOW) ou com a rede no ar (o Wi-Fi do prédio, se estiver configurado). Com o roteador caindo e voltando, as placas conversando já confirmam, e sem Wi-Fi a rede própria liga para um OTA de correção. Se a placa reiniciar antes disso, o bootloader volta ao anterior. Se em 5 min não houver nem outra placa nem rede, o próprio firmware volta. Se nem a volta funcionar, ele fica e o diário registra o erro |
+| Firmware novo instável | Ele só é confirmado depois de 60 s ligado e com um caminho para um OTA de correção: o Wi-Fi do prédio no ar, ou, com o roteador fora, a rede própria no ar (ela liga depois de 30 s sem Wi-Fi) e outra placa conversando pelo ESP-NOW. Numa placa sem Wi-Fi configurado basta a rede própria. Se a placa reiniciar antes disso, o bootloader volta ao anterior. Se em 5 min não houver nada disso, o próprio firmware volta. Se nem a volta funcionar, ele fica e o diário registra o erro |
 | Memória fragmentada (maior bloco livre abaixo de 8 KiB por 1 min) | Reinício controlado, nunca com porta liberada ou buzzer tocando |
 | Queda de tensão (brownout) | A placa reinicia, e o motivo aparece em Sistema e no diário. Confira a fonte |
 | Registro da NVS estragado | Aquele grupo (rede, funcionamento, papel ou segredos) volta ao padrão de fábrica, e o diário registra |
@@ -308,8 +308,8 @@ portaria continua mandando. A lista de contas, a página e o OTA seguem só pela
   sido aberta, ela fica como está.
 - A notícia de uma porta vale por 5 s. Se um aviso de "abri" se perder no Wi-Fi, a outra porta pode ser
   liberada com base num estado de até 5 s atrás.
-- O firmware novo se confirma com 60 s estável e com a rede no ar (o Wi-Fi do prédio; a rede própria só
-  numa placa sem Wi-Fi configurado). Um defeito que só quebre a comunicação entre as placas não volta
+- O firmware novo se confirma com 60 s estável e com a rede no ar (o Wi-Fi do prédio; com o roteador fora, a
+  rede própria junto com outra placa conversando; numa placa sem Wi-Fi configurado, só a rede própria). Um defeito que só quebre a comunicação entre as placas não volta
   sozinho, mas a página e o OTA continuam no ar para corrigir.
 - Duas placas com o mesmo papel só geram um aviso (página e diário). O sistema não para por isso.
 
@@ -349,13 +349,15 @@ vez), e só entre versões que a tabela diz que convivem. As mensagens mudaram d
 `vel` e `sc`), antes de qualquer placa ir para campo. Uma mudança que uma versão velha entenderia pela metade
 pede subir o `ITL1` das mensagens.
 
-Mudou o formato de um registro gravado? Suba a versão dele (`VERSAO_*` em `configuracao.cpp` e
-`contas.cpp`) e anote aqui. Com a 8.0.3 em campo, leia também o registro da versão anterior (como o de
-funcionamento na 9.0.0: versão 1 lida, versão 2 gravada só quando alguém salvar), ou a placa volta ao padrão
-daquele grupo. Nunca suba a versão das contas sem ler a anterior: lista inválida bloqueia o admin.
-Na 9.0.0 as permissões das contas ficam nos 4 bits de cima do nível (as negadas), sem mudar o registro: a
-8.0.3 lê a mesma lista. Na cópia para as portas elas vão num campo `p` no fim, que a 8.0.3 ignora: durante a
-atualização, uma porta ainda na 8.0.3 deixa todas as contas fazerem tudo, como antes. Mudou a tabela de partições? Suba o MAJOR e anote que é pelo cabo.
+Um dado novo para gravar? Ponha numa chave nova e deixe o registro da 8.0.3 como está, como na 9.0.0
+(`forcada` ao lado de `oper`, `negadas` ao lado de `lista`): voltar para a 8.0.3, antes ou depois de alguém
+salvar, encontra os registros dela e não perde nada. Se precisar mudar um registro, suba a versão dele
+(`VERSAO_*` em `configuracao.cpp` e `contas.cpp`), leia também a anterior e anote aqui, ou a placa volta ao
+padrão daquele grupo. Nunca suba a versão das contas sem ler a anterior: lista inválida bloqueia o admin.
+Na 9.0.0 as permissões das contas ficam em `negadas` (o que cada conta não pode, pelo nome); a `lista`
+segue com nível 0 ou 1, como a 8.0.3 manda às portas. Na cópia para as portas elas vão num campo `p` no fim,
+que a 8.0.3 ignora: durante a atualização, uma porta ainda na 8.0.3 deixa todas as contas fazerem tudo, como
+antes, e uma portaria que volte para a 8.0.3 manda listas sem `p` (as portas 9.0.0 liberam tudo). Mudou a tabela de partições? Suba o MAJOR e anote que é pelo cabo.
 
 ## Changelog
 
@@ -377,9 +379,8 @@ Prevenções (análise de falhas do Kiro, conferida no código e no simulador):
   aberta quando a placa liga) pode dar o alarme na portaria antes do tempo de alarme: campo "Porta aberta sem
   liberação" em Funcionamento, na página da porta. Vem desligado (0: o alarme vem no tempo de alarme, como na
   8.0.3); quem quiser o alarme rápido põe, por exemplo, 3 s. Abrir até 2 s depois de travar ainda conta como a
-  mesma passagem (`TOLERANCIA_FIM_LIBERACAO_MS`). O registro de funcionamento ganhou esse campo (versão 2); o
-  da 8.0.3 é lido na atualização sem perder os tempos nem a regra, e só é regravado quando alguém salvar
-  Funcionamento (até lá, voltar para a 8.0.3 encontra o registro dela).
+  mesma passagem (`TOLERANCIA_FIM_LIBERACAO_MS`). O campo fica numa chave própria (`forcada`); o registro
+  de funcionamento segue o da 8.0.3, e atualizar ou voltar para ela não perde os tempos nem a regra.
 - Buzzer da portaria: uma porta que some em alarme (placa sem energia, rádio cortado) segue tocando; uma que
   some aberta dá um toque curto a cada 2 s. Nos dois casos, até ela voltar a comunicar (reiniciar a portaria
   também cala). Antes o buzzer calava, como se a porta tivesse fechado.
@@ -537,8 +538,11 @@ Achados de uma revisão da 8.0.3 (Codex, Kiro, simulador), conferidos no código
   abrir as portas, ligar e desligar o bypass, mudar os tempos das portas e reiniciar as placas. As portas
   recebem com a cópia das contas e recusam o pedido sem a permissão ("Sua conta não tem permissão"); a página
   esconde os botões. As contas que já existiam seguem podendo tudo. A troca vai para o registro.
-- O firmware novo de um OTA também é confirmado conversando com outra placa pelo ESP-NOW, com o roteador fora
-  ou caindo (antes, só com o Wi-Fi no ar; em 5 min sem Wi-Fi ele voltava para o anterior).
+  Ficam numa chave própria, e a lista de contas segue a da 8.0.3 (voltando o firmware, as portas aceitam).
+  A cópia das contas é recusada se outra conta além do admin vier com nível de admin (nenhum firmware manda).
+- O firmware novo de um OTA também é confirmado com o roteador fora ou caindo: com a rede própria no ar (para
+  um OTA de correção) e outra placa conversando pelo ESP-NOW. Antes, só com o Wi-Fi no ar; em 5 min sem Wi-Fi
+  ele voltava para o anterior.
 - O registro diz por que o Wi-Fi caiu (motivo do driver e sinal), quantas quedas houve desde que a placa ligou
   e, na volta, quanto tempo ficou fora. Antes dizia só "Wi-Fi caiu".
 - Simulador: 3 cenários novos (bypass desligando com as duas liberadas; "abrir" preso durante um pedido

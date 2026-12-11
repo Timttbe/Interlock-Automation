@@ -25,8 +25,8 @@ constexpr uint16_t VERSAO_CONTAS = 1;
 
 struct Conta {
   char nome[TAM_NOME_MAX + 1];
-  // Nível (Nivel) nos 4 bits de baixo e as permissões NEGADAS nos 4 de cima: as contas de antes (0) seguem
-  // podendo tudo, e o registro continua o mesmo da 8.0.3 (voltando o firmware, ela lê a lista igual).
+  // Nível (Nivel) nos 4 bits de baixo e, só na memória, as permissões NEGADAS nos 4 de cima: as contas de
+  // antes (0) seguem podendo tudo. Na NVS, a "lista" leva só o nível, como a 8.0.3 grava (ver salvar()).
   uint8_t nivel;
   uint8_t sal[TAM_SAL];
   uint8_t resumo[TAM_RESUMO];
@@ -37,6 +37,15 @@ struct ListaContas {
   uint32_t versao;  // 0 = de fábrica (só o admin, com a SENHA_FABRICA)
   uint8_t total;
   Conta contas[MAX_CONTAS];
+};
+// Permissões negadas, fora da "lista" (lá o nível fica 0 ou 1): uma portaria que voltar para a 8.0.3 segue
+// mandando listas que as portas aceitam. Casadas pelo nome; uma conta que a 8.0.3 criar depois pode tudo.
+constexpr uint32_t MAGIC_NEGADAS = 0x4E4C5449;  // "ITLN"
+constexpr uint16_t VERSAO_NEGADAS = 1;
+struct ListaNegadas {
+  uint8_t total;
+  char nomes[MAX_CONTAS][TAM_NOME_MAX + 1];
+  uint8_t negadas[MAX_CONTAS];
 };
 ListaContas lista;
 Conta* const contas = lista.contas;
@@ -129,13 +138,49 @@ void bloquearAdmin() {
 bool salvar() {
   // As contas sem uso ficam zeradas: o registro (e o CRC) não depende de lixo da memória.
   for (uint8_t i = totalContas; i < MAX_CONTAS; i++) memset(&contas[i], 0, sizeof(Conta));
+  static ListaContas comoNa803;  // fora da pilha: uns 700 bytes
+  static ListaNegadas neg;
+  comoNa803 = lista;
+  memset(&neg, 0, sizeof(neg));
+  neg.total = totalContas;
+  for (uint8_t i = 0; i < totalContas; i++) {
+    comoNa803.contas[i].nivel &= 0x0F;
+    strlcpy(neg.nomes[i], contas[i].nome, sizeof(neg.nomes[i]));
+    neg.negadas[i] = contas[i].nivel >> 4;
+  }
   static uint8_t bloco[sizeof(ListaContas) + TAM_EXTRA_REGISTRO];
-  size_t n = montarRegistro(MAGIC_CONTAS, VERSAO_CONTAS, &lista, sizeof(lista), bloco, sizeof(bloco));
+  static uint8_t blocoNeg[sizeof(ListaNegadas) + TAM_EXTRA_REGISTRO];
+  size_t n = montarRegistro(MAGIC_CONTAS, VERSAO_CONTAS, &comoNa803, sizeof(comoNa803), bloco, sizeof(bloco));
+  size_t nn = montarRegistro(MAGIC_NEGADAS, VERSAO_NEGADAS, &neg, sizeof(neg), blocoNeg, sizeof(blocoNeg));
   Preferences p;
-  bool ok = n && p.begin(ESPACO_CONTAS, false) && p.putBytes("lista", bloco, n) == n;
+  bool ok = n && nn && p.begin(ESPACO_CONTAS, false) && p.putBytes("negadas", blocoNeg, nn) == nn &&
+            p.putBytes("lista", bloco, n) == n;
   p.end();
   if (!ok) registrar("ERRO: não consegui gravar as contas na NVS");
   return ok;
+}
+
+// Junta à lista lida as permissões negadas, pelo nome. Sem o registro (lista gravada pela 8.0.3), todas podem
+// tudo, como nela. Registro estragado: os usuários só veem até o admin mudar alguma conta (falha fechada).
+void lerNegadas(Preferences& p) {
+  if (!p.isKey("negadas")) return;
+  static uint8_t bloco[sizeof(ListaNegadas) + TAM_EXTRA_REGISTRO];
+  static ListaNegadas neg;
+  bool valido = p.getBytesLength("negadas") == sizeof(bloco) && p.getBytes("negadas", bloco, sizeof(bloco)) == sizeof(bloco) &&
+                abrirRegistro(MAGIC_NEGADAS, VERSAO_NEGADAS, bloco, sizeof(bloco), &neg, sizeof(neg)) &&
+                neg.total <= MAX_CONTAS;
+  if (!valido) registrar("Permissões das contas gravadas inválidas: os usuários só veem até o admin mudar uma conta");
+  for (uint8_t i = 1; i < totalContas; i++) {  // a 0 é o admin, que pode tudo
+    uint8_t d = valido ? 0 : TODAS_PERMISSOES;
+    for (uint8_t k = 0; valido && k < neg.total; k++) {
+      neg.nomes[k][TAM_NOME_MAX] = 0;
+      if (strncmp(neg.nomes[k], contas[i].nome, TAM_NOME_MAX + 1) == 0) {  // o nome da lista ainda não tem o 0 garantido
+        d = neg.negadas[k] & TODAS_PERMISSOES;
+        break;
+      }
+    }
+    contas[i].nivel = (contas[i].nivel & 0x0F) | d << 4;
+  }
 }
 
 // A senha confere com o resumo da conta (o tempo não revela quanto do resumo bate).
@@ -224,6 +269,7 @@ void iniciarContas() {
     ok = gravada && p.getBytesLength("lista") == sizeof(bloco) && p.getBytes("lista", bloco, sizeof(bloco)) == sizeof(bloco) &&
          abrirRegistro(MAGIC_CONTAS, VERSAO_CONTAS, bloco, sizeof(bloco), &lista, sizeof(lista)) &&
          totalContas >= 1 && totalContas <= MAX_CONTAS;
+    if (ok) lerNegadas(p);
     p.end();
   }
   for (uint8_t i = 0; ok && i < totalContas; i++) contas[i].nome[TAM_NOME_MAX] = 0;
@@ -290,7 +336,6 @@ String criarConta(const String& nome, const String& senha, uint8_t permissoes, c
   if (procurar(nome.c_str()) >= 0) return F("Já existe uma conta com esse nome.");
   if (totalContas >= MAX_CONTAS) return F("Limite de contas atingido: apague uma antes.");
   const ListaContas& anterior = copiaDaLista();
-  permissoes &= TODAS_PERMISSOES;
   if (!preencher(contas[totalContas], nome.c_str(), nivelComPermissoes(Nivel::USUARIO, permissoes), senha.c_str())) {
     return ERRO_MEMORIA;
   }
@@ -438,7 +483,7 @@ bool contasDaMensagem(const char* dados) {
     size_t n = 0;
     while (*p && *p != ':' && n < TAM_NOME_MAX) c.nome[n++] = *p++;
     if (*p++ != ':' || n == 0 || erroNoNome(c.nome).length()) return false;
-    if (*p != '0' && *p != '1') return false;
+    if (*p != (lidas ? '0' : '1')) return false;  // só a primeira conta (o admin) tem nível de admin
     c.nivel = *p++ - '0';
     if (*p++ != ':') return false;
     uint8_t segredo[TAM_SEGREDO];
@@ -454,9 +499,7 @@ bool contasDaMensagem(const char* dados) {
     lidas++;
     if (*p == ',') p++;
   }
-  if (lidas != quantas || strcmp(nova[0].nome, NOME_ADMIN) != 0 || nova[0].nivel != static_cast<uint8_t>(Nivel::ADMIN)) {
-    return false;
-  }
+  if (lidas != quantas || strcmp(nova[0].nome, NOME_ADMIN) != 0) return false;
   // Permissões negadas, um dígito por conta (o admin pode tudo: 0). Sem o campo (portaria na 8.0.3), todas
   // as contas podem tudo, como antes.
   char negadas[MAX_CONTAS + 2];

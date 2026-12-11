@@ -1,8 +1,9 @@
 // Rotas da portaria (a página e as rotas comuns ficam em web.cpp):
-//   POST /api/abrir           porta=A ou B (igual aos botões da portaria)
-//   POST /api/bypass          ligar=1 ou 0 (o mesmo bypass da chave: vale o último comando)
-//   POST /api/operacao        regra para porta sem comunicação
-//   POST /api/contas/criar    admin: nome, senha
+//   POST /api/abrir           porta=A ou B (igual aos botões da portaria); permissão "abrir"
+//   POST /api/bypass          ligar=1 ou 0 (o mesmo bypass da chave: vale o último comando); permissão "bypass"
+//   POST /api/operacao        admin: regra para porta sem comunicação
+//   POST /api/contas/criar    admin: nome, senha, e abrir/bypass/tempos/reiniciar = 1 para cada permissão
+//   POST /api/contas/permissoes  admin: nome, e abrir/bypass/tempos/reiniciar = 1 ou 0
 //   POST /api/contas/apagar   admin: nome
 //   POST /api/contas/senha    admin: nome, senha (define a senha de qualquer conta)
 

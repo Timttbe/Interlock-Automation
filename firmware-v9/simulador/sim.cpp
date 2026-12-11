@@ -31,6 +31,7 @@ typedef bool (*FnDefinirPermissoes)(const char*, int);
 typedef int (*FnPermissoes)(const char*);
 typedef void (*FnMensagemContas)(char*, int);
 typedef bool (*FnReceberContas)(const char*);
+typedef int (*FnInt)();
 
 // Instâncias do firmware (dev_*.cpp). As "_r" são cópias novas para simular um reinício.
 #define INSTANCIA_EXTERNA(n)                       \
@@ -50,7 +51,9 @@ typedef bool (*FnReceberContas)(const char*);
   bool n##_definirPermissoes(const char*, int);    \
   int n##_permissoes(const char*);                 \
   void n##_mensagemContas(char*, int);             \
-  bool n##_receberContas(const char*);
+  bool n##_receberContas(const char*);             \
+  int n##_aberturaComoNa803();                     \
+  int n##_contasComoNa803();
 INSTANCIA_EXTERNA(porteiro)
 INSTANCIA_EXTERNA(porteiro_r)
 INSTANCIA_EXTERNA(porta_a)
@@ -73,12 +76,14 @@ struct Instancia {
   FnPermissoes permissoes;
   FnMensagemContas mensagemContas;
   FnReceberContas receberContas;
+  FnInt aberturaComoNa803, contasComoNa803;
   bool usada;
 };
 #define INSTANCIA(n)                                                                                         \
   {n##_setup, n##_loop, n##_regra, n##_criarConta, n##_apagarConta, n##_definirSenha, n##_conferirSenha, \
    n##_versaoContas, n##_restaurarAdmin, n##_bypassPagina, n##_tempoAbertura, n##_alarmeForcada,         \
-   n##_gravarOperacaoV1, n##_definirPermissoes, n##_permissoes, n##_mensagemContas, n##_receberContas, false}
+   n##_gravarOperacaoV1, n##_definirPermissoes, n##_permissoes, n##_mensagemContas, n##_receberContas,                 \
+   n##_aberturaComoNa803, n##_contasComoNa803, false}
 Instancia I_PORTEIRO = INSTANCIA(porteiro);
 Instancia I_PORTEIRO_R = INSTANCIA(porteiro_r);
 Instancia I_PORTA_A = INSTANCIA(porta_a);
@@ -1818,6 +1823,9 @@ void cenarioAlarmeForcadaPadrao() {
   porta(PA, false);
   rodar(300);
   confere(!buzzer(PA), "fechou: alarme encerrado");
+  atual = PA;
+  alarmeForcada(PA, 3);  // salvar na 9.0.0 (grava "oper" e "forcada")
+  confere(placas[PA].inst->aberturaComoNa803() == 20, "depois de salvar, a 8.0.3 (voltando o firmware) ainda lê os 20 s");
 }
 
 void cenarioOtaConfirmaPeloEspNow() {
@@ -1866,6 +1874,9 @@ void cenarioPermissoes() {
   confere(definirPermissoes(PORTARIA, "joao", ABRIR | TEMPOS), "o admin deixa joao só abrir e mudar os tempos");
   confere(logTem(PORTARIA, "Permissões de joao (simulador): abrir, bypass, tempos, reiniciar → abrir, tempos", m),
           "a portaria registra a mudança");
+  atual = PORTARIA;
+  confere(placas[PORTARIA].inst->contasComoNa803() == 1,
+          "a lista gravada só tem nível 0 ou 1: voltando para a 8.0.3, a portaria manda listas que as portas aceitam");
   rodar(3000);
   confere(permissoes(PORTARIA, "joao") == (ABRIR | TEMPOS) && permissoes(PA, "joao") == (ABRIR | TEMPOS) &&
               permissoes(PB, "joao") == (ABRIR | TEMPOS),
@@ -1902,6 +1913,13 @@ void cenarioPermissoes() {
   strcat(msg, "0");  // um dígito a mais
   atual = PB;
   confere(!placas[PB].inst->receberContas(msg), "\"p\" com um dígito a mais: lista recusada");
+  atual = PORTARIA;
+  placas[PORTARIA].inst->mensagemContas(msg, sizeof(msg));
+  p = strstr(msg, ",joao:0:");
+  if (p) p[6] = '1';
+  atual = PB;
+  confere(p && !placas[PB].inst->receberContas(msg),
+          "lista com outra conta de nível admin: recusada (só a primeira, o admin, tem esse nível)");
 }
 
 int main(int argc, char** argv) {

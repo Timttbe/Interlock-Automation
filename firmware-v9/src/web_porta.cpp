@@ -1,6 +1,6 @@
 // Página e rotas da porta:
-//   POST /api/abrir      igual ao botão da porta (pede à portaria)
-//   POST /api/operacao   tempo de abertura e tempo do alarme (a regra sem comunicação vem da portaria)
+//   POST /api/abrir      igual ao botão da porta (pede à portaria); permissão "abrir"
+//   POST /api/operacao   tempoAbertura, tempoAlarme, alarmeForcada; permissão "tempos" (a regra vem da portaria)
 
 #include "acesso.h"
 #include "config.h"

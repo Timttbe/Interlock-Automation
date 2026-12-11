@@ -19,15 +19,16 @@ const char* const ESPACO = "itl8";
 // Suba a versão: o registro antigo deixa de valer e a placa volta ao padrão daquele grupo.
 constexpr uint32_t MAGIC_REDE = 0x524C5449, MAGIC_OPERACAO = 0x4F4C5449, MAGIC_PLACA = 0x504C5449,
                    MAGIC_SEGREDOS = 0x534C5449;
-constexpr uint16_t VERSAO_REDE = 1, VERSAO_OPERACAO = 2, VERSAO_PLACA = 1, VERSAO_SEGREDOS = 1;
-// Funcionamento até a 8.0.3 (versão 1): sem o alarme de porta forçada. Lido uma vez para não perder os tempos
-// e a regra na atualização; a versão 2 só é gravada quando alguém salvar. Assim, voltar para a 8.0.3 sem ter
-// salvo nada ainda encontra o registro dela.
-struct ConfigOperacaoV1 {
+constexpr uint16_t VERSAO_REDE = 1, VERSAO_OPERACAO = 1, VERSAO_PLACA = 1, VERSAO_SEGREDOS = 1;
+// "oper" fica sempre no formato da 8.0.3: voltar para ela, antes ou depois de salvar, não perde os tempos nem
+// a regra. O que veio depois fica em chave própria: "forcada" (sem ela, desligado, como na 8.0.3).
+struct ConfigOperacaoGravada {
   uint16_t tempoAberturaS;
   uint16_t tempoAlarmeS;
   bool liberarSemComunicacao;
 };
+constexpr uint32_t MAGIC_FORCADA = 0x464C5449;  // "ITLF"
+constexpr uint16_t VERSAO_FORCADA = 1;
 
 template <typename T>
 bool ler(Preferences& p, const char* chave, uint32_t magic, uint16_t versao, T& destino) {
@@ -84,6 +85,7 @@ void configuracaoDoSimulador() {
 #endif
 #ifdef SIMULADOR_CHAVE
   if (!segredos.chaveGrupo[0]) strlcpy(segredos.chaveGrupo, SIMULADOR_CHAVE, sizeof(segredos.chaveGrupo));
+  if (!cfgRede.ssid[0]) strlcpy(cfgRede.ssid, "simulador", sizeof(cfgRede.ssid));  // Wi-Fi configurado, como em campo
 #endif
 }
 
@@ -124,16 +126,20 @@ void carregarConfiguracao() {
     redeDeFabrica();
     registrar("Configuração de rede gravada inválida: valendo a de fábrica");
   }
-  if (p.isKey("oper") && !ler(p, "oper", MAGIC_OPERACAO, VERSAO_OPERACAO, cfgOperacao)) {
-    ConfigOperacaoV1 v1;
-    operacaoDeFabrica();
-    if (ler(p, "oper", MAGIC_OPERACAO, 1, v1)) {
-      cfgOperacao.tempoAberturaS = v1.tempoAberturaS;
-      cfgOperacao.tempoAlarmeS = v1.tempoAlarmeS;
-      cfgOperacao.liberarSemComunicacao = v1.liberarSemComunicacao;
+  ConfigOperacaoGravada oper;
+  if (p.isKey("oper")) {
+    if (ler(p, "oper", MAGIC_OPERACAO, VERSAO_OPERACAO, oper)) {
+      cfgOperacao.tempoAberturaS = oper.tempoAberturaS;
+      cfgOperacao.tempoAlarmeS = oper.tempoAlarmeS;
+      cfgOperacao.liberarSemComunicacao = oper.liberarSemComunicacao;
     } else {
       registrar("Configuração de funcionamento gravada inválida: valendo a de fábrica");
     }
+  }
+  uint16_t forcada;
+  if (p.isKey("forcada")) {
+    if (ler(p, "forcada", MAGIC_FORCADA, VERSAO_FORCADA, forcada)) cfgOperacao.alarmeForcadaS = forcada;
+    else registrar("Alarme de porta forçada gravado inválido: desligado");
   }
   if (p.isKey("placa") && !ler(p, "placa", MAGIC_PLACA, VERSAO_PLACA, cfgPlaca)) {
     cfgPlaca.papel = PAPEL_NAO_DEFINIDO;
@@ -161,7 +167,16 @@ void carregarConfiguracao() {
 }
 
 bool salvarRede() { return gravar("rede", MAGIC_REDE, VERSAO_REDE, cfgRede); }
-bool salvarOperacao() { return gravar("oper", MAGIC_OPERACAO, VERSAO_OPERACAO, cfgOperacao); }
+bool salvarOperacao() {
+  ConfigOperacaoGravada oper;
+  memset(&oper, 0, sizeof(oper));  // o byte de alinhamento zerado: gravar() compara antes de gravar
+  oper.tempoAberturaS = cfgOperacao.tempoAberturaS;
+  oper.tempoAlarmeS = cfgOperacao.tempoAlarmeS;
+  oper.liberarSemComunicacao = cfgOperacao.liberarSemComunicacao;
+  // Com a flash falhando, uma tentativa só (quem chama tenta de novo, e o que já está gravado igual é pulado).
+  return gravar("oper", MAGIC_OPERACAO, VERSAO_OPERACAO, oper) &&
+         gravar("forcada", MAGIC_FORCADA, VERSAO_FORCADA, cfgOperacao.alarmeForcadaS);
+}
 
 bool salvarPapel(uint8_t papel) {
   ConfigPlaca nova = cfgPlaca;
