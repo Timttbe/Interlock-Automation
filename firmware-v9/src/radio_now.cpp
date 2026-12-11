@@ -140,7 +140,10 @@ void atualizarEspNow(unsigned long agora) {
 
 void enviarEspNow(const char* dados, size_t n) {
   if (!ativoNow || n == 0) return;
-  if (n > TAM_ESP_NOW) {
+  if (n > TAM_ESP_NOW) {  // o estado da porta tem uns 242 bytes no pior caso: um campo a mais pode passar
+    static bool avisou = false;
+    if (!avisou) registrar("ERRO: mensagem de %u bytes não cabe no ESP-NOW (%u)", unsigned(n), unsigned(TAM_ESP_NOW));
+    avisou = true;
     ++perdasNow;
     return;
   }

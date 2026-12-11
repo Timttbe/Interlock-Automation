@@ -1285,7 +1285,7 @@ void cenarioSoABSabia() {
 }
 
 void cenarioPortariaReiniciaSemAPorta() {
-  titulo("Regra 'liberar': a portaria reinicia com a A fora do ar e só solta a B depois de 35 s");
+  titulo("Regra 'liberar': a portaria reinicia com a A fora do ar e só solta a B depois de 65 s");
   reiniciarTudo();
   regra(PORTARIA, true);
   rodar(2000);
@@ -1297,7 +1297,10 @@ void cenarioPortariaReiniciaSemAPorta() {
   confere(!liberada(PB) && logTem(PORTARIA, "sem notícia recente da outra porta"), "sem nunca ter ouvido a A, a portaria segura a B");
   rodar(29000);
   acionar(PORTARIA, BOTAO_B);
-  confere(liberada(PB), "35 s depois de ligar, vale a regra 'liberar'");
+  confere(!liberada(PB), "36 s: a A pode ter sido liberada logo antes, com o maior tempo de abertura (60 s)");
+  rodar(30000);
+  acionar(PORTARIA, BOTAO_B);
+  confere(liberada(PB), "65 s depois de ligar, vale a regra 'liberar'");
 }
 
 void cenarioRecusaNaoSolta() {
@@ -1394,6 +1397,21 @@ void cenarioCopiaDeOutroIp() {
   rodar(300);
   gravar = false;
   confere(para(ipDe(PA)) && !para(IP_ESTRANHO), "também com o IP vazio: o estado assinado diz o IP certo");
+  // O IP vazio de novo, e desta vez a cópia reenviada é de um pedido, que não traz o IP assinado.
+  perda = 1.0;
+  rodar(6000);
+  calarEstadoDe = PA;  // nenhum estado da A corrige o IP no meio
+  calarEstadoPara = PORTARIA;
+  latMin = latMax = 30;  // a cópia reenviada chega antes do UDP da própria A
+  perda = 0;
+  acionar(PA, FACIAL);
+  rodar(300);
+  gravados.clear();
+  gravar = true;
+  acionar(PORTARIA, BOTAO_A);
+  rodar(300);
+  gravar = false;
+  confere(!para(IP_ESTRANHO), "um pedido reenviado de outro IP não ensina o IP: depois do estado assinado, só ele ensina");
 }
 
 void cenarioFlashFalha() {
@@ -1418,7 +1436,7 @@ void cenarioFlashFalha() {
   desligar(PA);
   rodar(100);
   carregar(PA, &I_PORTA_A_R);
-  rodar(36000);  // passa a espera de 35 s de quem nunca ouviu a outra porta
+  rodar(66000);  // passa a espera de 65 s de quem nunca ouviu a outra porta
   acionar(PA, FACIAL);
   confere(liberada(PA), "reiniciada e isolada, a A abre pela regra \"liberar\" gravada");
 }
@@ -1605,6 +1623,57 @@ void cenarioBotaoNaLiberacaoPropria() {
   confere(!liberada(PB) && maiorSobreposicao == 0, "a B segue travada");
 }
 
+void cenarioPortariaReiniciaNaLiberacaoLonga() {
+  titulo("Regra 'liberar': a portaria reinicia com a A liberada por 60 s e sem rádio; a B espera o maior tempo");
+  reiniciarTudo();
+  tempoAbertura(PA, 60);
+  regra(PORTARIA, true);
+  rodar(2000);
+  calarEstadoDe = PA;  // a B não ouve a A: só a portaria segura a B
+  calarEstadoPara = PB;
+  acionar(PA, FACIAL);
+  rodar(300);
+  confere(liberada(PA), "A liberada por 60 s");
+  placas[PA].wifi = false;  // sem rádio nenhum, mas ligada e liberada
+  placas[PA].canal = 1;
+  rodar(1000);
+  desligar(PORTARIA);
+  rodar(100);
+  carregar(PORTARIA, &I_PORTEIRO_R);
+  regra(PORTARIA, true);  // o regra() do simulador não grava na flash
+  rodar(38000);
+  size_t m = marca(PORTARIA);
+  acionar(PB, FACIAL);
+  confere(!liberada(PB) && liberada(PA), "38 s depois de ligar, sem nunca ter ouvido a A: a B espera");
+  confere(logTem(PORTARIA, "sem notícia recente da outra porta", m), "quem segura é a portaria");
+  rodar(28000);
+  acionar(PB, FACIAL);
+  confere(liberada(PB) && maiorSobreposicao == 0, "66 s depois de ligar (o maior tempo de abertura passou): a B abre");
+}
+
+void cenarioPortaReiniciaNaLiberacaoLonga() {
+  titulo("Regra 'liberar', sem a portaria: a A reinicia com a B liberada por 60 s e sem rádio; a A espera o maior tempo");
+  reiniciarTudo();
+  tempoAbertura(PB, 60);
+  regra(PORTARIA, true);
+  rodar(2000);
+  acionar(PB, FACIAL);
+  rodar(300);
+  placas[PB].wifi = false;
+  placas[PB].canal = 1;
+  desligar(PORTARIA);
+  rodar(1000);
+  desligar(PA);
+  rodar(100);
+  carregar(PA, &I_PORTA_A_R);  // a regra "liberar" que a A adotou está na flash dela
+  rodar(38000);
+  acionar(PA, FACIAL);
+  confere(!liberada(PA) && liberada(PB), "38 s depois de ligar, sem nunca ter ouvido a B: a A espera");
+  rodar(28000);
+  acionar(PA, FACIAL);
+  confere(liberada(PA) && maiorSobreposicao == 0, "66 s depois de ligar: a A abre");
+}
+
 int main(int argc, char** argv) {
   // simulador <n> [-v]: roda o cenário n (placas recém-ligadas); sem n, mostra quantos são.
   void (*cenarios[])() = {
@@ -1623,7 +1692,7 @@ int main(int argc, char** argv) {
       cenarioPortaReiniciaNaPassagem, cenarioPortariaReiniciaDurantePedido, cenarioCanalMudaDurantePassagem,
       cenarioCadaCaminhoSozinho, cenarioFacialAtivoNoBoot,
       cenarioLiberadaPorMaisTempo, cenarioLiberadaPorMaisTempoSemPortaria, cenarioComandoIncertoTempoLongo,
-      cenarioBotaoNaLiberacaoPropria};
+      cenarioBotaoNaLiberacaoPropria, cenarioPortariaReiniciaNaLiberacaoLonga, cenarioPortaReiniciaNaLiberacaoLonga};
   int total = sizeof(cenarios) / sizeof(cenarios[0]);
   if (argc < 2) {
     printf("%d\n", total);

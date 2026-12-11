@@ -27,9 +27,11 @@ constexpr uint8_t CANAL_INICIAL = 1;
 constexpr char PAIS_WIFI[] = "BR";  // canais 1 a 13 (Anatel); outro país, outro código
 constexpr unsigned long INTERVALO_BUSCA_MS = 550;
 constexpr unsigned long PRAZO_ASSOCIACAO_MS = 3000;
-// No canal em que a placa já está, o ESP-NOW segue durante a associação: dá o tempo que um Wi-Fi fraco pede
-// (a 8.0.3 dava 15 s por tentativa).
-constexpr unsigned long PRAZO_ASSOCIACAO_MESMO_CANAL_MS = 10000;
+// No canal em que a placa já está, o ESP-NOW segue durante a associação e ela ganha um pouco mais de tempo
+// (Wi-Fi fraco). Menos que SEM_COMUNICACAO_MS: se o driver, sem achar o roteador, procurar em outros canais,
+// as outras placas não chegam a dar esta como sumida.
+constexpr unsigned long PRAZO_ASSOCIACAO_MESMO_CANAL_MS = 4000;
+static_assert(PRAZO_ASSOCIACAO_MESMO_CANAL_MS < SEM_COMUNICACAO_MS, "a placa sumiria durante a associação");
 bool associandoOutroCanal = false;
 uint8_t canal = CANAL_INICIAL;
 uint8_t proximoCanal = 0;
@@ -277,11 +279,11 @@ void atualizarWifi(unsigned long agora) {
 }
 
 bool wifiBuscaFatiada() { return buscaFatiada; }
-bool wifiAssociando() { return associando; }
+bool wifiAssociando() { return associando && associandoOutroCanal; }
 uint8_t wifiCanal() { return canal; }
 bool wifiCanalDisponivel() {
   // Qualquer busca (a desta placa ou a da página) e a associação num canal novo tiram o rádio do canal.
-  if ((associando && associandoOutroCanal) || WiFi.scanComplete() == WIFI_SCAN_RUNNING) return false;
+  if (wifiAssociando() || WiFi.scanComplete() == WIFI_SCAN_RUNNING) return false;
   uint8_t atual;
   wifi_second_chan_t secundario;
   return esp_wifi_get_channel(&atual, &secundario) == ESP_OK && atual == canal;

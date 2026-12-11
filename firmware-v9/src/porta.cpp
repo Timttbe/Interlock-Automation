@@ -101,9 +101,12 @@ VisaoPorta visaoOutra(unsigned long agora) {
   v.comunicando = infoOutra.noticia.recente(agora);
   v.liberada = infoOutra.liberada;
   v.aberta = infoOutra.aberta;
-  // Liberada, ela fica solta até o fim do tempo dela, que pode passar dos 30 s (até 60 s).
-  const unsigned long segurar =
-      SEM_COMUNICACAO_MS + std::max(SEGURAR_OCUPADA_MS, infoOutra.liberada ? infoOutra.restanteMs : 0UL);
+  // Liberada, ela fica solta até o fim do tempo dela, que pode passar dos 30 s (até 60 s). Sem notícia
+  // nenhuma desde que esta placa ligou, ela pode ter sido liberada pouco antes, com o maior tempo.
+  const unsigned long restante = !infoOutra.noticia.recebida ? TEMPO_ABERTURA_MAX_S * 1000UL
+                                 : infoOutra.liberada        ? infoOutra.restanteMs
+                                                             : 0UL;
+  const unsigned long segurar = SEM_COMUNICACAO_MS + std::max(SEGURAR_OCUPADA_MS, restante);
   v.ocupadaHaPouco = !v.comunicando && segueOcupada(infoOutra.noticia.recebida, infoOutra.aberta || infoOutra.liberada,
                                                     infoOutra.noticia.em, agora, segurar);
   return v;

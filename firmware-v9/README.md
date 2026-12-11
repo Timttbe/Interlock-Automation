@@ -168,7 +168,7 @@ registro estragado, texto comprido, falha da flash, gravação que falha no meio
 Precisa de gcc e g++ no PATH (MSYS2/MinGW). O ambiente liga tudo estático (`scripts/testes_pc.py`) para
 não depender das DLLs do compilador.
 
-O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 55 cenários, e serve as
+O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 57 cenários, e serve as
 páginas para ver sem placa nenhuma.
 
 Antes de gravar nas placas: compile os dois ambientes, rode os testes, rode o simulador com os dois perfis
@@ -203,7 +203,8 @@ projetos está no documento dela: [esp32-32e-2ch](docs/hardware/esp32-32e-2ch.md
 - [ ] **Busca de redes da página (9.0.0):** com uma porta liberada, "Procurar redes" na página de uma porta não
       deixa a portaria sem notícia dela, e o registro não mostra o ESP-NOW reiniciando.
 - [ ] **Wi-Fi fraco (9.0.0):** com a placa a uns -80 dBm, desligar e religar o roteador: ela volta a
-      associar (até 10 s por tentativa no mesmo canal) e o ESP-NOW segue durante a associação. Depois de 24 h,
+      associar (até 4 s por tentativa no mesmo canal) e o ESP-NOW segue durante a associação: as outras placas
+      não a dão como sumida. Se ela não associar em 4 s, anotar quanto tempo o Wi-Fi fraco pede. Depois de 24 h,
       a memória (mínimo e maior bloco) na página continua parecida com a da primeira hora.
 - [ ] **Roteador sem DHCP (9.0.0):** com o DHCP do roteador desligado, a placa associa, espera 15 s e procura
       de novo, com o ESP-NOW funcionando entre as placas.
@@ -275,9 +276,13 @@ portaria continua mandando. A lista de contas, a página e o OTA seguem só pela
   vê senha e cookie. Por isso, as placas devem ficar numa rede só delas.
 - A regra "sem comunicação" é uma só, a da portaria, e o padrão é bloquear: sem rede, quem está entre as
   portas sai pela botoeira de emergência. Com "Liberar", as duas portas podem abrir juntas sem rede (desde a
-  9.0.0, não nos primeiros 35 s depois de a outra sumir aberta ou destravada). Cada porta guarda a última
+  9.0.0, não nos primeiros 35 s depois de a outra sumir aberta ou destravada, nem nos primeiros 65 s depois de
+  ligar sem ter ouvido a outra). Cada porta guarda a última
   regra que recebeu: mudada com uma porta fora do ar, ela só fica sabendo quando voltar. Em modo seguro, a
   placa não avisa o próprio estado às outras e, desde a 9.0.0, não abre pela regra "liberar".
+- Um repetidor de Wi-Fi que troca os endereços (modo NAT ou "WISP") faz o IP anunciado no estado ser
+  diferente do IP de origem: as placas não aprendem o IP umas das outras e mandam tudo por broadcast.
+  Funciona, mas com menos garantia de entrega. Use o repetidor em modo ponte, ou sem repetidor.
 - Sem a portaria, as portas decidem cada uma por si. Desde a 9.0.0 elas se ouvem pelo ESP-NOW mesmo com o
   roteador fora, então a regra "bloquear" não as trava: duas pessoas nas duas portas dentro do tempo de uma
   mensagem (dezenas de ms) soltam as duas por um instante, e a B cede e trava. Exclusão estrita sem a portaria
@@ -407,7 +412,8 @@ Revisão do Kiro (GPT) das prevenções:
   fechou): a porta que cede num conflito ou com o bypass desligado e abre logo depois é forçada.
 - Regra "liberar", a outra porta ocupada por 35 s também quando: um "abrir" para ela ficou sem resposta
   nem estado novo (ela pode ter aberto antes de sumir); a placa acabou de ligar sem nunca ter ouvido a
-  outra; ou só a porta sabia que a outra sumiu aberta (agora ela recusa o "abrir" da portaria também).
+  outra (65 s desde a revisão do Kiro mais abaixo); ou só a porta sabia que a outra sumiu aberta (agora
+  ela recusa o "abrir" da portaria também).
 - A página compara o aviso de "liberar" com o valor atual da placa, mesmo com o formulário mexido.
 
 Revisão do Codex do ESP-NOW:
@@ -448,10 +454,22 @@ Revisão do Kiro (Opus) contra a 8.0.3, com o roteador no ar:
 - O "abrir" do porteiro que chega com a porta já liberada pelo pedido dela (os dois juntos) renova a
   liberação, como na 8.0.3; antes voltava "o comando chegou atrasado" com a porta aberta (cenário 54). Com a
   porta já travada de novo, segue recusado.
-- Associação no mesmo canal: até 10 s por tentativa, com o ESP-NOW funcionando (antes 3 s e o ESP-NOW
-  parado; a 8.0.3 dava 15 s). Num canal novo continuam 3 s.
+- Associação no mesmo canal: o ESP-NOW segue funcionando (antes ficava parado) e o prazo vai a 4 s (eram
+  3 s; a 8.0.3 dava 15 s). Num canal novo continuam 3 s com o ESP-NOW parado.
 - Quadros ESP-NOW de outros aparelhos (sem "ITL1|") nem entram na fila; o aviso de perdas do ESP-NOW só
   aparece a partir de 100.
+
+Revisão do Kiro (Opus) dessas duas revisões:
+- Regra "liberar": a placa que liga sem nunca ter ouvido a outra porta espera 65 s (o maior tempo de
+  abertura, 60 s, mais 5 s), não 35 s. Ela não sabe se a outra foi liberada logo antes, com 60 s de
+  abertura. Antes, a portaria ou a porta que reiniciasse no meio dessa liberação soltava a outra aos 35 s
+  (cenários 55 e 56).
+- Depois de uma placa mandar o IP assinado na sessão, só o estado dela ensina o IP: um pedido ou uma resposta
+  reenviados por outro IP não ensinam mais, nem com o IP vazio (cenário 44).
+- Associação no mesmo canal: 4 s, não 10 s. Se o driver não achar o roteador no canal e procurar nos outros,
+  as outras placas não chegam a dar esta como sumida (5 s). O OTA só é recusado na associação num canal novo.
+- Uma mensagem grande demais para o ESP-NOW vai para o registro (uma vez). O estado da porta tem uns 242 bytes
+  no pior caso, de 250.
 
 Achados de uma revisão da 8.0.3 (Codex, Kiro, simulador), conferidos no código:
 - Bypass desligado volta a valer na hora, também para as portas liberadas com ele: com as duas liberadas e

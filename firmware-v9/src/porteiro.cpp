@@ -202,9 +202,12 @@ VisaoPorta visaoDaPorta(Papel porta, unsigned long agora) {
   v.liberada = p.liberada;
   v.aberta = p.aberta;
   // Também com um "abrir" sem resposta nem estado novo: ela pode ter aberto antes de sumir. Liberada, fica
-  // solta até o fim do tempo dela, que pode passar dos 30 s (até 60 s).
-  const unsigned long segurar =
-      SEM_COMUNICACAO_MS + std::max(SEGURAR_OCUPADA_MS, p.liberada ? static_cast<unsigned long>(p.restanteMs) : 0UL);
+  // solta até o fim do tempo dela, que pode passar dos 30 s (até 60 s). Sem notícia nenhuma desde que esta
+  // placa ligou, ela pode ter sido liberada pouco antes, com o maior tempo.
+  const unsigned long restante = !p.noticia.recebida ? TEMPO_ABERTURA_MAX_S * 1000UL
+                                 : p.liberada        ? static_cast<unsigned long>(p.restanteMs)
+                                                     : 0UL;
+  const unsigned long segurar = SEM_COMUNICACAO_MS + std::max(SEGURAR_OCUPADA_MS, restante);
   const unsigned long segurarComando =
       SEM_COMUNICACAO_MS + std::max(SEGURAR_OCUPADA_MS, static_cast<unsigned long>(p.aberturaS) * 1000UL);
   v.ocupadaHaPouco = !v.comunicando && (segueOcupada(p.noticia.recebida, p.aberta || p.liberada, p.noticia.em, agora, segurar) ||
@@ -227,8 +230,8 @@ Motivo avaliarAbertura(Papel porta, unsigned long agora) { return avaliar(porta,
 
 Motivo abrirPelaPortaria(Papel porta, Origem origem, unsigned long agora) {
   uint8_t i = idx(porta);
-  // Um "abrir" para esta porta ainda sem resposta: não manda outro. A porta recusaria o segundo como
-  // atrasado (já resolveu o primeiro), e o guarda veria uma recusa à toa. A reserva fica de qualquer jeito.
+  // Um "abrir" para esta porta ainda sem resposta: não manda outro (liberada, ela só renovaria; travada,
+  // recusaria o segundo como atrasado e o guarda veria uma recusa à toa). A reserva fica de qualquer jeito.
   if (comandos[i].ativo) return Motivo::LIBERADO;
   Motivo motivo = avaliarAbertura(porta, agora);
   bool ok = motivoLibera(motivo);

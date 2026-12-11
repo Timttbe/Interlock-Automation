@@ -17,7 +17,7 @@ void iniciarWifi();
 void atualizarWifi(unsigned long agora);
 
 bool wifiBuscaFatiada();   // gerencia o rádio para manter o ESP-NOW disponível
-bool wifiAssociando();     // tentativa de associação pode mudar de canal
+bool wifiAssociando();     // associação num canal novo: o rádio sai do canal das outras placas
 uint8_t wifiCanal();       // canal de operação, fora das sondagens
 bool wifiCanalDisponivel();
 bool wifiConectado();

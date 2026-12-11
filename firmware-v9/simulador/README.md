@@ -71,11 +71,11 @@ simulador a reinicia (cenários 13, 14 e 20).
 | 37 | Bypass desliga, a B cede e alguém empurra logo depois: alarme rápido (não é fim de passagem) |
 | 38 | Regra "liberar": a A recebe o "abrir" e cai sem avisar ninguém; a portaria segura a B por 35 s |
 | 39 | Regra "liberar": a A abre e cai, e só a B sabia; a B recusa o "abrir" da portaria por 35 s |
-| 40 | Regra "liberar": a portaria reinicia com a A fora do ar e só solta a B depois de 35 s |
+| 40 | Regra "liberar": a portaria reinicia com a A fora do ar e só solta a B depois de 65 s (a A pode ter sido liberada logo antes, com 60 s) |
 | 41 | "Abrir" da A sem resposta, a portaria manda outro e a A recusa (atrasado): a B espera o estado da A |
 | 42 | A em alarme reinicia com a porta ainda aberta: o buzzer da portaria não para até ela fechar |
 | 43 | A em alarme fecha, o estado "fechada" se perde, e ela é liberada e aberta: o buzzer não toca na passagem |
-| 44 | Alguém reenvia por UDP, de outro IP, o que a A manda por ESP-NOW: a portaria segue com o IP da A, também depois de esquecê-lo (6 s sem UDP) |
+| 44 | Alguém reenvia por UDP, de outro IP, o que a A manda por ESP-NOW: a portaria segue com o IP da A, também depois de esquecê-lo (6 s sem UDP), e um pedido reenviado não ensina o IP |
 | 45 | A flash da A falha ao gravar a regra: vale na memória, nova tentativa 1 vez por minuto, grava quando volta; reiniciada isolada, a A usa a regra gravada |
 | 46 | A reinicia liberada e aberta: volta travada, a B segue bloqueada e o alarme rápido toca |
 | 47 | A portaria reinicia no meio de um pedido da A (resposta perdida): a A não abre, e a B abre depois |
@@ -86,6 +86,8 @@ simulador a reinicia (cenários 13, 14 e 20).
 | 52 | O mesmo sem a portaria: a B sozinha espera o tempo da A |
 | 53 | Regra "liberar": a A, com 60 s de abertura, recebe o "abrir" e fica sem rádio; a portaria segura a B por 65 s |
 | 54 | A abre pelo facial e o porteiro aperta A antes de saber: o "abrir" renova a liberação, não volta como atrasado |
+| 55 | Regra "liberar": a portaria reinicia com a A liberada por 60 s e sem rádio; a B espera 65 s desde a portaria ligar |
+| 56 | O mesmo do lado das portas, sem a portaria: a A reinicia com a B liberada por 60 s e sem rádio, e espera 65 s |
 
 O ESP-NOW fica ligado em todos os cenários, como no firmware, com fila, atraso e perda próprios (só os
 cenários 11 e 12 desligam os dois caminhos). Um quadro de ESP-NOW acima de 250 bytes conta como falha. A troca

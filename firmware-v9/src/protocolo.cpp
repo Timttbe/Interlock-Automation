@@ -53,6 +53,7 @@ struct Par {
   uint32_t seqIp = 0;
   unsigned long ultimoUdp = 0;
   bool online = false;
+  bool anunciaIp = false;  // mandou o IP assinado nesta sessão (9.x): daí em diante só ele ensina o IP
 };
 
 WiFiUDP udp;
@@ -231,14 +232,18 @@ void processar(char* msg, const IPAddress* ip, unsigned long agora) {
   if (tipo != MSG_ESTADO && sessao != par.sessao.sessao) return;  // só ESTADO estabelece uma sessão
   Aceite aceite = avaliarMensagem(par.sessao, meuDesafio, sessao, seq, ecos[indice(meuPapel())], ecos[indice(origem)]);
   // O estado traz, assinado, o IP de quem mandou: uma cópia que chega por UDP de outro IP (alguém na rede
-  // reenviando o que viu no ar) não ensina o IP. Sem o campo (outro tipo, 8.0.x), vale a origem do pacote.
+  // reenviando o que viu no ar) não ensina o IP. De quem já mandou o campo nesta sessão, só ele ensina;
+  // de uma 8.0.x (sem o campo), vale a origem do pacote.
   const uint32_t ipAnunciado = ip && tipo == MSG_ESTADO ? campoSemSinal(dados, "ip") : 0;
-  const bool ipConfere = ip && (!ipAnunciado || ipAnunciado == static_cast<uint32_t>(*ip));
+  auto ipConfere = [&] {
+    return ip && (ipAnunciado ? ipAnunciado == static_cast<uint32_t>(*ip) : !par.anunciaIp);
+  };
   if (!aceitou(aceite)) {
+    if (ipAnunciado && sessao == par.sessao.sessao) par.anunciaIp = true;
     // A cópia UDP de uma mensagem que o ESP-NOW já trouxe (ele costuma chegar antes) não vale de novo, mas
     // ensina o IP: senão o IP some e tudo vai por broadcast. Só da janela de 32: uma gravação velha não serve.
     // Sem o IP assinado, só preenche um IP vazio ou confirma o mesmo; com ele, troca (DHCP mudou o IP).
-    if (ipConfere && aceite == Aceite::REPETIDA && sessao == par.sessao.sessao && par.sessao.ultimoSeq - seq < 32 &&
+    if (ipConfere() && aceite == Aceite::REPETIDA && sessao == par.sessao.sessao && par.sessao.ultimoSeq - seq < 32 &&
         (ipAnunciado || !static_cast<uint32_t>(par.info.ip) || par.info.ip == *ip)) {
       aprenderIp(par, *ip, seq, agora);
     }
@@ -251,11 +256,13 @@ void processar(char* msg, const IPAddress* ip, unsigned long agora) {
     memset(par.ultimoPorTipo, 0, sizeof(par.ultimoPorTipo));
     par.seqIp = 0;
     par.info.ip = IPAddress();
+    par.anunciaIp = false;
     registrar(par.info.conhecida ? "%s reiniciou e voltou a comunicar (%s)" : "%s encontrada na rede (%s)",
               nomeExibicao(origem), de);
     par.info.conhecida = true;
   }
-  if (ipConfere) aprenderIp(par, *ip, seq, agora);
+  if (ipConfere()) aprenderIp(par, *ip, seq, agora);
+  if (ipAnunciado) par.anunciaIp = true;
   const char* pos = strchr(TIPOS_ORDENADOS, tipo);
   if (pos) {
     uint32_t& ultimo = par.ultimoPorTipo[pos - TIPOS_ORDENADOS];
