@@ -531,6 +531,8 @@ Achados de uma revisão da 8.0.3 (Codex, Kiro, simulador), conferidos no código
   confirmação ao mudar a regra para "liberar"; o formulário de funcionamento acompanha uma mudança feita em
   outra sessão; "Minha senha" pede a senha nova duas vezes; o bloco do buzzer diz "sem notícia da Porta X"
   quando uma porta some; textos de confirmação do reinício e da rede.
+- Página: a aba Registro desiste de uma consulta sem resposta em 5 s, como a do estado (com o Wi-Fi caindo no
+  meio, ela parava de atualizar), e não marca como lidos eventos que chegaram durante a consulta.
 - Permissões por conta: ao criar uma conta (e depois, na lista), o admin marca o que ela pode fazer na página:
   abrir as portas, ligar e desligar o bypass, mudar os tempos das portas e reiniciar as placas. As portas
   recebem com a cópia das contas e recusam o pedido sem a permissão ("Sua conta não tem permissão"); a página

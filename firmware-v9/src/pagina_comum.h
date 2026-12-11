@@ -545,22 +545,27 @@ function desenharRegistro(e){
     return}
   if(!$('section[data-pagina="registro"]').hidden&&d.proximo!==histProximo&&!histCarregando)carregarHistorico(false)}
 // Sem "mais": busca os 25 mais novos e junta com os antigos já carregados.
+// Como a consulta do estado: desiste em 5 s (uma conexão presa pararia o Registro de vez). O "próximo" é o de
+// quando o pedido saiu: um estado que chegue no meio não marca como lidos eventos que esta lista não trouxe.
 async function carregarHistorico(mais){
   histCarregando=true;
+  const proximo=E?E.diario.proximo:-1;
+  const ac=window.AbortController?new AbortController():null,prazo=ac?setTimeout(()=>ac.abort(),5000):0;
   try{
     const antes=mais&&hist.length?hist[hist.length-1].seq:0;
-    const r=await fetch('/api/registro'+(antes?'?antes='+antes:''),{cache:'no-store'});
+    const r=await fetch('/api/registro'+(antes?'?antes='+antes:''),{cache:'no-store',signal:ac?ac.signal:undefined});
     if(r.status===401){mostrarLogin();return}
+    if(!r.ok)throw new Error();
     const ev=(await r.json()).eventos||[];
     if(mais){hist=hist.concat(ev);histFim=ev.length<25}
     else{
       const menor=ev.length?ev[ev.length-1].seq:0,velhos=hist.filter(x=>x.seq<menor);
       if(!velhos.length)histFim=ev.length<25;
-      hist=ev.concat(velhos);histProximo=E?E.diario.proximo:-1}
+      hist=ev.concat(velhos);histProximo=proximo}
     $('#listaRegistro').innerHTML=hist.length?hist.map(x=>'<div><time>'+esc(quandoHist(x))+'</time>'+esc(x.m)+vezes(x)+'</div>').join(''):'<div>Nada registrado ainda.</div>';
     $('#btnMaisRegistro').hidden=histFim}
   catch(e){}
-  finally{histCarregando=false}}
+  finally{clearTimeout(prazo);histCarregando=false}}
 
 // Primeiro acesso: o admin com a senha de fábrica só vê esta tela até trocar.
 function mostrarPrimeiro(e){
