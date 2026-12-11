@@ -317,7 +317,6 @@ void tratarMinhaSenha() {
     return responderErro("A senha atual não confere.");
   }
   String nova = servidor.arg("nova");
-  if (nova == SENHA_FABRICA) return responderErro("Escolha uma senha diferente da de fábrica.");
   // Confere a senha nova da conta antes de gravar qualquer coisa: uma senha recusada não pode
   // deixar a rede própria já trocada.
   String erro = erroNaSenha(nova);
