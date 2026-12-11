@@ -196,6 +196,20 @@ projetos está no documento dela: [esp32-32e-2ch](docs/hardware/esp32-32e-2ch.md
 - [ ] **Intertravamento com as 3 placas e o roteador da obra:** facial nas duas portas ao mesmo tempo; roteador
       desligado com cada regra (liberar e bloquear), mudada na portaria e conferida na página das portas;
       portaria desligada.
+- [ ] **ESP-NOW sem o roteador (9.0.0):** roteador desligado da tomada: facial na A e logo na B (a B espera a
+      A fechar), botões da portaria, buzzer de porta aberta, e a página de cada placa (pela rede própria)
+      mostrando o ESP-NOW ativo. Religado, as 3 voltam ao Wi-Fi sozinhas, também com o roteador num canal
+      novo, inclusive 12 ou 13. Este é o teste que decide se a v9 vai para campo; senão, fica a 8.0.3.
+- [ ] **Busca de redes da página (9.0.0):** com uma porta liberada, "Procurar redes" na página de uma porta não
+      deixa a portaria sem notícia dela, e o registro não mostra o ESP-NOW reiniciando.
+- [ ] **Roteador sem DHCP (9.0.0):** com o DHCP do roteador desligado, a placa associa, espera 15 s e procura
+      de novo, com o ESP-NOW funcionando entre as placas.
+- [ ] **Porta forçada (9.0.0):** abrir sem liberação, e com a botoeira de emergência, dá o alarme na portaria
+      em 3 s. Abrir até 2 s depois do fim de uma liberação não dá.
+- [ ] **Renovação no fim (9.0.0):** facial de novo no último instante da liberação, várias vezes seguidas: a
+      porta nunca fica solta depois do tempo (temporizador do relé e laço na mesma seção crítica).
+- [ ] **Rede própria com celular conectado (9.0.0):** com um celular na rede própria da placa, o roteador
+      muda de canal; a placa continua achando o roteador e o celular volta a abrir a página.
 - [ ] **OTA:** pela página e pelo ambiente `*-ota`; firmware de outro modelo é recusado. Com a porta liberada
       no fim do envio, a placa só reinicia depois que ela travar.
 - [ ] **Rollback:** um firmware que trava de propósito volta sozinho para o anterior.
