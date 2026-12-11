@@ -215,13 +215,10 @@ void avisarEstado(unsigned long agora, bool direto) {
   // cmd = o último pedido ou comando que esta porta já resolveu, e este estado já mostra o resultado;
   // vel = esta porta não aceita mais comando baseado em mensagens dela até esse seq (tratarLiberar).
   // res = como 'cmd' foi resolvido (Motivo): a portaria mostra a recusa de um pedido que ela tinha liberado.
-  // tab = tempo de abertura (s): quanto uma liberação desta porta pode durar se ela sumir (porteiro.cpp).
-  snprintf(dados, sizeof(dados),
-           "lib=%d;abe=%d;alm=%d;rest=%lu;ha=%lu;lbp=%d;ori=%c;modo=%c;cmd=%lu;vel=%lu;res=%d;tab=%u",
+  snprintf(dados, sizeof(dados), "lib=%d;abe=%d;alm=%d;rest=%lu;ha=%lu;lbp=%d;ori=%c;modo=%c;cmd=%lu;vel=%lu;res=%d",
            est.liberada, sensor.ativa(), est.alarme, restanteLiberacaoMs(agora), abertaHaS, est.comBypass,
            codigoOrigem(est.origem), est.modo, static_cast<unsigned long>(resolvido),
-           static_cast<unsigned long>(seqVencido(PRAZO_LIBERACAO_MS, agora)), static_cast<int>(motivoResolvido),
-           static_cast<unsigned>(cfgOperacao.tempoAberturaS));
+           static_cast<unsigned long>(seqVencido(PRAZO_LIBERACAO_MS, agora)), static_cast<int>(motivoResolvido));
   enviarEstado(dados, direto);
 }
 

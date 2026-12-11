@@ -168,7 +168,7 @@ registro estragado, texto comprido, falha da flash, gravação que falha no meio
 Precisa de gcc e g++ no PATH (MSYS2/MinGW). O ambiente liga tudo estático (`scripts/testes_pc.py`) para
 não depender das DLLs do compilador.
 
-O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 58 cenários, e serve as
+O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 59 cenários, e serve as
 páginas para ver sem placa nenhuma.
 
 Antes de gravar nas placas: compile os dois ambientes, rode os testes, rode o simulador com os dois perfis
@@ -333,7 +333,7 @@ Mantenha as placas em caixa fechada e reavalie antes de uma produção em série
 | 8.0.1 | Igual à 8.0.0 | Iguais: pode ir pela rede (OTA). Protocolo igual: convive com a 8.0.0 |
 | 8.0.2 | Igual à 8.0.0 | Iguais: pode ir pela rede (OTA). Protocolo igual: convive com a 8.0.0 |
 | 8.0.3 | Igual à 8.0.0 | Iguais: pode ir pela rede (OTA). Protocolo igual: convive com a 8.0.0 |
-| 9.0.0 | Igual à 8.0.0 | Iguais: pode ir pela rede (OTA). Protocolo compatível: campos a mais que a 8.0.x ignora (`res` e `tab` no estado da porta, `ip` no estado de todas) |
+| 9.0.0 | Igual à 8.0.0 | Iguais: pode ir pela rede (OTA). Protocolo compatível: campos a mais que a 8.0.x ignora (`res` no estado da porta, `ip` no estado de todas) |
 
 Da 8.0.3 para a 9.0.0, atualize a portaria primeiro: uma portaria 8.0.3 mostra "motivo desconhecido" para a
 recusa nova (13) de uma porta 9.0.0. No primeiro boot da 9.0.0 a placa ainda não tem o canal salvo e procura o
@@ -444,7 +444,8 @@ Revisão do Codex das correções da noite:
   (antes, logo depois de ligar, quem reenviasse o que viu pelo ESP-NOW passava a receber os envios
   dirigidos), e uma cópia do IP certo troca um IP velho na hora (DHCP mudou o IP; antes esperava 5 s).
 - Regra "liberar": a espera pela outra porta que sumiu liberada cobre o tempo que faltava da liberação dela
-  (até 60 s), não só 30 s; com um "abrir" sem resposta, cobre o tempo de abertura que a porta anuncia (`tab`).
+  (até 60 s), não só 30 s; com um "abrir" sem resposta, cobre o maior tempo de abertura (60 s; ver a auditoria
+  do Kiro GPT mais abaixo).
   Antes, com 60 s de abertura e a A sem rádio, a B abria aos 35 s com a A ainda solta (cenários 51 a 53).
 - "Procurar redes" é recusado com uma porta liberada, aberta ou em alarme, e fica 120 ms por canal (eram
   300): menos tempo com o rádio fora do canal das outras placas.
@@ -469,12 +470,23 @@ Revisão do Kiro (Opus) dessas duas revisões:
 - Associação no mesmo canal: 3,5 s, não 10 s. Se o driver não achar o roteador no canal e procurar nos
   outros, as outras placas não chegam a dar esta como sumida (5 s, contando 1 s desde o último estado; um
   static_assert confere a conta). O OTA só é recusado na associação num canal novo.
-- Uma mensagem grande demais para o ESP-NOW vai para o registro (uma vez). O estado da porta tem 233 bytes
+- Uma mensagem grande demais para o ESP-NOW vai para o registro (uma vez). O estado da porta tem 226 bytes
   mais a versão no pior caso, de 250: uma versão (`FW_VERSAO`) com mais de 15 caracteres não compila.
 - A porta que acabou de ligar sem ouvir a outra não segura o "liberar" que a portaria aprovou: ela não tem
   memória da outra, e a portaria tem (e segura pela dela). Antes, com a B morta, a A que reiniciava recusava
   tudo por 65 s mesmo com a portaria sabendo que a B não estava ocupada (cenário 57). Sozinha, sem a portaria,
   a porta segue esperando os 65 s.
+
+Auditoria final do Kiro (GPT), todos os caminhos que soltam um relé:
+- Regra "liberar": com um "abrir" sem resposta nem estado novo, a portaria segura a outra porta pelo maior
+  tempo de abertura (65 s), não pelo último que a porta anunciou: ele pode ter mudado na página da porta e o
+  estado novo se perdido (cenário 58). O campo `tab`, que só servia para isso, saiu do estado. O cenário 38
+  passa a esperar 65 s.
+- Revisto e mantido: a regra "liberar" deixa as duas portas abrirem sem comunicação (é a escolha dela, ver
+  Limites conhecidos); o bypass que desliga com as duas portas abertas não corta os relés (o ímã não segura
+  porta aberta e cada uma trava ao fechar; cortar daria alarme de porta forçada); um "abrir" atrasado da
+  portaria de antes de ela reiniciar só soltaria a A dentro de uns 50 ms depois de a B abrir, e as portas se
+  resolvem em milissegundos como no limite dos dois pedidos no mesmo instante.
 
 Achados de uma revisão da 8.0.3 (Codex, Kiro, simulador), conferidos no código:
 - Bypass desligado volta a valer na hora, também para as portas liberadas com ele: com as duas liberadas e

@@ -1246,7 +1246,7 @@ void cenarioCedeuEEmpurrou() {
 }
 
 void cenarioComandoIncerto() {
-  titulo("Regra 'liberar': a A recebe o 'abrir' e cai sem avisar ninguém; a portaria segura a B por 35 s");
+  titulo("Regra 'liberar': a A recebe o 'abrir' e cai sem avisar ninguém; a portaria segura a B por 65 s");
   reiniciarTudo();
   regra(PORTARIA, true);
   rodar(2000);
@@ -1261,7 +1261,10 @@ void cenarioComandoIncerto() {
   confere(!liberada(PB), "a B espera: o 'abrir' pode ter aberto a A");
   rodar(29000);
   acionar(PB, FACIAL);
-  confere(liberada(PB), "35 s depois do 'abrir', vale a regra 'liberar'");
+  confere(!liberada(PB), "36 s: a A pode ter mudado para 60 s de abertura sem a portaria saber");
+  rodar(30000);
+  acionar(PB, FACIAL);
+  confere(liberada(PB), "65 s depois do 'abrir', vale a regra 'liberar'");
 }
 
 void cenarioSoABSabia() {
@@ -1689,6 +1692,27 @@ void cenarioPortaReiniciaComPortariaSabendo() {
   confere(liberada(PA), "8 s depois de ligar, a portaria libera pela regra e a A não segura 65 s à toa");
 }
 
+void cenarioComandoIncertoTempoMudou() {
+  titulo("Regra 'liberar': a A muda para 60 s e o estado novo se perde; com o \"abrir\" sem resposta, a portaria segura a B 65 s");
+  reiniciarTudo();
+  regra(PORTARIA, true);
+  rodar(2000);  // a portaria ouviu a A com 5 s de abertura
+  calarEstadoDe = calarRespostaDe = PA;
+  calarEstadoPara = TODAS;
+  calarRespostaPara = PORTARIA;
+  tempoAbertura(PA, 60);  // mudou na página da A; ninguém fica sabendo
+  acionar(PORTARIA, BOTAO_A);
+  confere(liberada(PA), "a A liberou por 60 s, sem ninguém ficar sabendo");
+  placas[PA].wifi = false;
+  placas[PA].canal = 1;
+  rodar(40000);
+  acionar(PB, FACIAL);
+  confere(!liberada(PB) && liberada(PA), "40 s: a A ainda está liberada; a B espera");
+  rodar(26000);
+  acionar(PB, FACIAL);
+  confere(liberada(PB) && maiorSobreposicao == 0, "66 s: a B abre");
+}
+
 int main(int argc, char** argv) {
   // simulador <n> [-v]: roda o cenário n (placas recém-ligadas); sem n, mostra quantos são.
   void (*cenarios[])() = {
@@ -1708,7 +1732,7 @@ int main(int argc, char** argv) {
       cenarioCadaCaminhoSozinho, cenarioFacialAtivoNoBoot,
       cenarioLiberadaPorMaisTempo, cenarioLiberadaPorMaisTempoSemPortaria, cenarioComandoIncertoTempoLongo,
       cenarioBotaoNaLiberacaoPropria, cenarioPortariaReiniciaNaLiberacaoLonga, cenarioPortaReiniciaNaLiberacaoLonga,
-      cenarioPortaReiniciaComPortariaSabendo};
+      cenarioPortaReiniciaComPortariaSabendo, cenarioComandoIncertoTempoMudou};
   int total = sizeof(cenarios) / sizeof(cenarios[0]);
   if (argc < 2) {
     printf("%d\n", total);

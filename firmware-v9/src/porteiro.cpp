@@ -131,7 +131,6 @@ void tratarEstadoPorta(uint8_t i, const char* dados, unsigned long agora) {
   p.alarme = alarme;
   p.comBypass = comBypass;
   p.restanteMs = campoNumero(dados, "rest", 0);
-  p.aberturaS = campoNumero(dados, "tab", 0);
   p.abertaHaS = campoNumero(dados, "ha", 0);
   p.modo = modo[0] ? modo[0] : 'I';
   p.origem = origem;
@@ -201,17 +200,16 @@ VisaoPorta visaoDaPorta(Papel porta, unsigned long agora) {
   v.comunicando = p.noticia.recente(agora);
   v.liberada = p.liberada;
   v.aberta = p.aberta;
-  // Também com um "abrir" sem resposta nem estado novo: ela pode ter aberto antes de sumir. Liberada, fica
-  // solta até o fim do tempo dela, que pode passar dos 30 s (até 60 s). Sem notícia nenhuma desde que esta
-  // placa ligou, ela pode ter sido liberada pouco antes, com o maior tempo.
-  const unsigned long restante = !p.noticia.recebida ? TEMPO_ABERTURA_MAX_S * 1000UL
-                                 : p.liberada        ? static_cast<unsigned long>(p.restanteMs)
-                                                     : 0UL;
-  const unsigned long segurar = SEM_COMUNICACAO_MS + std::max(SEGURAR_OCUPADA_MS, restante);
-  const unsigned long segurarComando =
-      SEM_COMUNICACAO_MS + std::max(SEGURAR_OCUPADA_MS, static_cast<unsigned long>(p.aberturaS) * 1000UL);
+  // Liberada, ela fica solta até o fim do tempo dela, que pode passar dos 30 s (até 60 s). Sem notícia
+  // nenhuma desde que esta placa ligou, ou com um "abrir" sem resposta nem estado novo (ela pode ter aberto
+  // antes de sumir, e o tempo de abertura dela pode ter mudado sem a portaria saber), vale o maior tempo.
+  const unsigned long segurarMaximo = SEM_COMUNICACAO_MS + std::max(SEGURAR_OCUPADA_MS, TEMPO_ABERTURA_MAX_S * 1000UL);
+  const unsigned long segurar =
+      !p.noticia.recebida
+          ? segurarMaximo
+          : SEM_COMUNICACAO_MS + std::max(SEGURAR_OCUPADA_MS, p.liberada ? static_cast<unsigned long>(p.restanteMs) : 0UL);
   v.ocupadaHaPouco = !v.comunicando && (segueOcupada(p.noticia.recebida, p.aberta || p.liberada, p.noticia.em, agora, segurar) ||
-                                        segueOcupada(true, p.liberacaoIncerta, p.reservaEm, agora, segurarComando));
+                                        segueOcupada(true, p.liberacaoIncerta, p.reservaEm, agora, segurarMaximo));
   return v;
 }
 

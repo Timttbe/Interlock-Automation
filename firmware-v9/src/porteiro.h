@@ -29,7 +29,6 @@ struct PortaNaPortaria {
   Noticia noticia;
   bool liberada = false, aberta = false, alarme = false, comBypass = false;
   uint32_t restanteMs = 0, abertaHaS = 0;
-  uint32_t aberturaS = 0;  // tempo de abertura que a porta anuncia (0 = versão sem o campo)
   char modo = 'I';
   Origem origem = Origem::DESCONHECIDA;
   bool emLiberacao = false;  // a portaria liberou e a porta ainda pode aceitar (porteiro.cpp, tratarEstadoPorta)

@@ -43,7 +43,7 @@ constexpr size_t BYTES_ASSINATURA = 16;  // primeiros 128 bits do HMAC-SHA256
 constexpr size_t TAM_ASSINATURA = BYTES_ASSINATURA * 2;
 constexpr unsigned long AVISO_REPETIDO_MS = 60000;
 const IPAddress BROADCAST(255, 255, 255, 255);
-// O estado da porta tem, no pior caso, 233 bytes mais a versão: com até 15 caracteres ele cabe no ESP-NOW
+// O estado da porta tem, no pior caso, 226 bytes mais a versão: com até 15 caracteres ele cabe no ESP-NOW
 // (TAM_ESP_NOW = 250) e a versão cabe inteira no InfoPar::fw das outras placas.
 static_assert(sizeof(FW_VERSAO) <= sizeof(InfoPar::fw), "FW_VERSAO longa demais: o estado da porta não caberia no ESP-NOW");
 
