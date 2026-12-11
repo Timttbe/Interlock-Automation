@@ -37,6 +37,13 @@ static_assert(PRAZO_ASSOCIACAO_MESMO_CANAL_MS + INTERVALO_ESTADO_MS + 250 < SEM_
 static_assert(PRAZO_ASSOCIACAO_MS + INTERVALO_ESTADO_MS + 250 < SEM_COMUNICACAO_MS,
               "a placa sumiria durante a associação num canal novo");
 bool associandoOutroCanal = false;
+// Motivo da última desconexão, anotado pelo evento do Wi-Fi (outra tarefa); o registro sai em atualizarWifi().
+volatile uint8_t motivoQueda = 0;
+volatile int8_t sinalQueda = 0;
+volatile uint32_t eventosQueda = 0;
+uint32_t eventosVistos = 0;
+bool quedaPendente = false;
+uint16_t quedas = 0;
 uint8_t canal = CANAL_INICIAL;
 uint8_t proximoCanal = 0;
 bool buscaFatiada = false;
@@ -203,6 +210,13 @@ void iniciarWifi() {
   WiFi.persistent(false);        // a configuração fica só nas Preferences deste firmware
   WiFi.setAutoReconnect(false);  // a reconexão é feita em atualizarWifi(), com intervalo
   WiFi.setHostname(host);        // precisa vir antes do WiFi.mode()
+  WiFi.onEvent(
+      [](arduino_event_id_t, arduino_event_info_t info) {
+        motivoQueda = info.wifi_sta_disconnected.reason;
+        sinalQueda = info.wifi_sta_disconnected.rssi;
+        eventosQueda = eventosQueda + 1;
+      },
+      ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
   WiFi.mode(WIFI_STA);
   // Brasil, canais 1 a 13. O padrão ("01" com 802.11d) só usa 12 e 13 conectado a um roteador que os anuncia:
   // sem ele, a busca e o ESP-NOW não chegariam a um roteador nesses canais.
@@ -239,8 +253,13 @@ void atualizarWifi(unsigned long agora) {
     conectadoDesde = agora;
     recemConectado = true;
     if (!buscaFatiada) canal = WiFi.channel();
-    registrar("Wi-Fi conectado em \"%s\": IP %s, sinal %d dBm, canal %u", cfgRede.ssid,
-              WiFi.localIP().toString().c_str(), WiFi.RSSI(), canal);
+    if (quedas > 0) {
+      registrar("Wi-Fi conectado em \"%s\": IP %s, sinal %d dBm, canal %u (ficou %lu s sem Wi-Fi)", cfgRede.ssid,
+                WiFi.localIP().toString().c_str(), WiFi.RSSI(), canal, (agora - semWifiDesde) / 1000);
+    } else {
+      registrar("Wi-Fi conectado em \"%s\": IP %s, sinal %d dBm, canal %u", cfgRede.ssid,
+                WiFi.localIP().toString().c_str(), WiFi.RSSI(), canal);
+    }
     if (!horaPedida) {
       // Hora certa no registro de eventos, se o roteador tiver internet (se não tiver, tudo funciona igual).
       configTime(0, 0, "pool.ntp.org", "a.st1.ntp.br");
@@ -250,8 +269,21 @@ void atualizarWifi(unsigned long agora) {
     semWifiDesde = agora;
     ultimaTentativa = agora - INTERVALO_RECONEXAO_MS + 1000;  // primeira tentativa já daqui a 1 s
     proximoCanal = canal;  // numa queda curta o roteador segue no mesmo canal: a busca começa por ele
-    registrar("Wi-Fi caiu");
+    quedaPendente = true;
   }
+  // O evento com o motivo pode chegar um pouco depois do status: espera por ele até 1 s.
+  if (quedaPendente && (eventosQueda != eventosVistos || agora - semWifiDesde >= 1000)) {
+    quedaPendente = false;
+    quedas++;
+    if (eventosQueda != eventosVistos) {
+      uint8_t motivo = motivoQueda;
+      registrar("Wi-Fi caiu: %s (motivo %u), sinal %d dBm; %u queda(s) desde que ligou",
+                WiFi.disconnectReasonName(static_cast<wifi_err_reason_t>(motivo)), motivo, sinalQueda, quedas);
+    } else {
+      registrar("Wi-Fi caiu sem motivo do driver; %u queda(s) desde que ligou", quedas);
+    }
+  }
+  if (conectado) eventosVistos = eventosQueda;
   conectadoAntes = conectado;
   // Apaga de vez: comparar o tempo a cada consulta voltaria a dar "recém" quando o millis() desse a volta.
   if (recemConectado && (!conectado || agora - conectadoDesde >= INICIANDO_MS)) recemConectado = false;

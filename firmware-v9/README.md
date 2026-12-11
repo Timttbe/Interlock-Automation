@@ -128,6 +128,7 @@ contas. O diário continua.
 | Portaria acabou de ligar, ou o Wi-Fi dela acabou de voltar | Ela só decide depois de ouvir a outra porta (até 5 s). Antes disso a porta nega, e a pessoa tenta de novo. Com a portaria no ar, a porta nunca decide sozinha. Na porta vale o mesmo quando ela decide sem a portaria |
 | "Abrir" da portaria chega atrasado (rede lenta) | A porta recusa ("o comando chegou atrasado") e a pessoa tenta de novo: a portaria pode já ter liberado a outra porta |
 | Programa da porta parado com ela liberada | O temporizador desliga o relé no fim do tempo de abertura mesmo assim; o watchdog reinicia a placa em 15 s |
+| Wi-Fi caindo | O registro diz o motivo que o driver deu e o sinal naquela hora ("Wi-Fi caiu: BEACON_TIMEOUT (motivo 200), sinal -45 dBm"), e na volta quanto tempo ficou fora. `BEACON_TIMEOUT`/`NO_AP_FOUND`: a placa parou de ouvir o roteador (antena, fonte, interferência; sinal acima de -30 dBm é perto demais). `ASSOC_LEAVE`: esta placa saiu (troca de rede ou reinício). `AUTH_EXPIRE`, `ASSOC_EXPIRE`, `4WAY_HANDSHAKE_TIMEOUT`, `HANDSHAKE_TIMEOUT`: o roteador derrubou ou não completou a senha (confira WPA3/PMF, 802.11ax e economia de energia do roteador) |
 | Página demora uns 5 s para atualizar, ou para de atualizar | Até a 8.0.0, uma conexão que o navegador abre e deixa parada segurava os pedidos da página por até 5 s. Desde a 8.0.1 a placa larga essa conexão em 0,5 s quando outro pedido está esperando, e a página desiste de uma consulta sem resposta em 5 s ("Sem resposta da placa") e tenta de novo. Os atrasos de 1 a 3 s que sobram são pacotes perdidos no Wi-Fi: confira o sinal das placas em Sistema |
 
 ## Atualização pela rede (OTA)
@@ -518,6 +519,8 @@ Achados de uma revisão da 8.0.3 (Codex, Kiro, simulador), conferidos no código
   confirmação ao mudar a regra para "liberar"; o formulário de funcionamento acompanha uma mudança feita em
   outra sessão; "Minha senha" pede a senha nova duas vezes; o bloco do buzzer diz "sem notícia da Porta X"
   quando uma porta some; textos de confirmação do reinício e da rede.
+- O registro diz por que o Wi-Fi caiu (motivo do driver e sinal), quantas quedas houve desde que a placa ligou
+  e, na volta, quanto tempo ficou fora. Antes dizia só "Wi-Fi caiu".
 - Simulador: 3 cenários novos (bypass desligando com as duas liberadas; "abrir" preso durante um pedido
   próprio; resposta da portaria perdida). Servidor de teste das páginas com as validações do firmware.
 
