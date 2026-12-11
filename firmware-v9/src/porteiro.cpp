@@ -56,14 +56,18 @@ AgendaEstado agenda;
 uint8_t idx(Papel porta) { return porta == Papel::PORTA_A ? 0 : 1; }
 Saida& buzzer(uint8_t i) { return i == 0 ? buzzerA : buzzerB; }
 
-void marcarEmLiberacao(Papel porta, uint32_t id, unsigned long agora) {
-  PortaNaPortaria& p = portas[idx(porta)];
-  p.emLiberacao = true;
-  p.liberacaoIncerta = false;
-  p.reservaId = id;
-  p.reservaRef = ultimoSeqDe(porta);
-  p.reservaEm = agora;
+enum TipoReserva : uint8_t { DO_PEDIDO, DO_COMANDO };
+
+void marcarEmLiberacao(Papel porta, TipoReserva tipo, uint32_t id, unsigned long agora) {
+  Reserva& r = portas[idx(porta)].reservas[tipo];
+  r.ativa = true;
+  r.incerta = false;
+  r.id = id;
+  r.ref = ultimoSeqDe(porta);
+  r.em = agora;
 }
+
+bool emLiberacao(const PortaNaPortaria& p) { return p.reservas[DO_PEDIDO].ativa || p.reservas[DO_COMANDO].ativa; }
 
 void novoResultado(PortaNaPortaria& p, bool liberou, Motivo motivo, Origem origem, unsigned long agora) {
   p.resultado = ResultadoComando();
@@ -133,18 +137,25 @@ void tratarEstadoPorta(uint8_t i, const char* dados, unsigned long agora) {
   p.abertaHaS = campoNumero(dados, "ha", 0);
   p.modo = modo[0] ? modo[0] : 'I';
   p.origem = origem;
-  // A reserva acaba quando este estado já é o de depois do "abrir": a porta resolveu o pedido ou
-  // comando (cmd) ou não o aceita mais (vel, porta.cpp). Daí em diante vale o que ele mostra
+  // Cada reserva acaba quando este estado já é o de depois do "abrir" dela: a porta resolveu aquele pedido
+  // ou comando (cmd) ou não o aceita mais (vel, porta.cpp). Daí em diante vale o que ele mostra
   // (liberada, aberta). Um seq abaixo do da reserva quer dizer que a porta reiniciou (sessão nova),
   // e um comando da sessão antiga não vale nela. Um estado que não prova isso (preso na rede, de
   // antes do "abrir") não apaga um "abrir" incerto: a reserva volta.
-  if (campoSemSinal(dados, "cmd") == p.reservaId || campoSemSinal(dados, "vel") >= p.reservaRef ||
-      ultimoSeqDe(p.papel) < p.reservaRef) {
-    p.emLiberacao = false;
-    p.liberacaoIncerta = false;
-  } else if (p.liberacaoIncerta) {
-    p.emLiberacao = true;
-    p.liberacaoIncerta = false;
+  // Resolver um pedido liberado depois do comando também encerra o comando: a porta recusa todo "abrir"
+  // baseado em mensagens dela de antes de uma resolução (refMinima, porta.cpp). O contrário não vale: o
+  // pedido dela segue esperando a resposta depois de ela resolver um comando.
+  const uint32_t cmd = campoSemSinal(dados, "cmd"), vel = campoSemSinal(dados, "vel");
+  const bool pedidoDepoisDoComando =
+      cmd == p.reservas[DO_PEDIDO].id && p.reservas[DO_PEDIDO].em >= p.reservas[DO_COMANDO].em;
+  for (uint8_t t = DO_PEDIDO; t <= DO_COMANDO; t++) {
+    Reserva& r = p.reservas[t];
+    if (cmd == r.id || vel >= r.ref || ultimoSeqDe(p.papel) < r.ref || (t == DO_COMANDO && pedidoDepoisDoComando)) {
+      r.ativa = r.incerta = false;
+    } else if (r.incerta) {
+      r.ativa = true;
+      r.incerta = false;
+    }
   }
 }
 
@@ -156,7 +167,7 @@ Motivo avaliar(Papel porta, bool conferirPorta, unsigned long agora) {
   // Logo depois de ligar, a portaria ainda não sabe se a outra porta está liberada: só decide
   // depois de ouvir dela, ou de passar o tempo de dar uma placa como sem comunicação.
   if (iniciando() && !visaoDaPorta(outra, agora).comunicando) return Motivo::INICIANDO;
-  return decidirAbertura(visaoDaPorta(outra, agora), portas[idx(outra)].emLiberacao, bypassAtivo(),
+  return decidirAbertura(visaoDaPorta(outra, agora), emLiberacao(portas[idx(outra)]), bypassAtivo(),
                          cfgOperacao.liberarSemComunicacao);
 }
 
@@ -166,7 +177,7 @@ void tratarPedido(Papel porta, const char* dados, unsigned long agora) {
   if (id == 0 || respostasPedido[i].repetida(porta, id)) return;
   Motivo motivo = avaliar(porta, false, agora);
   bool ok = motivoLibera(motivo);
-  if (ok) marcarEmLiberacao(porta, id, agora);
+  if (ok) marcarEmLiberacao(porta, DO_PEDIDO, id, agora);
   respostasPedido[i].responder(porta, id, motivo);
   novoResultado(portas[i], ok, motivo, campoOrigem(dados), agora);
   if (ok) portas[i].resultado.pedido = id;
@@ -212,8 +223,10 @@ VisaoPorta visaoDaPorta(Papel porta, unsigned long agora) {
       !p.noticia.recebida
           ? segurarMaximo
           : SEM_COMUNICACAO_MS + std::max(SEGURAR_OCUPADA_MS, p.liberada ? static_cast<unsigned long>(p.restanteMs) : 0UL);
-  v.ocupadaHaPouco = !v.comunicando && (segueOcupada(p.noticia.recebida, p.aberta || p.liberada, p.noticia.em, agora, segurar) ||
-                                        segueOcupada(true, p.liberacaoIncerta, p.reservaEm, agora, segurarMaximo));
+  bool incerta = false;
+  for (const Reserva& r : p.reservas) incerta = incerta || segueOcupada(true, r.incerta, r.em, agora, segurarMaximo);
+  v.ocupadaHaPouco =
+      !v.comunicando && (segueOcupada(p.noticia.recebida, p.aberta || p.liberada, p.noticia.em, agora, segurar) || incerta);
   return v;
 }
 
@@ -246,8 +259,8 @@ Motivo abrirPelaPortaria(Papel porta, Origem origem, unsigned long agora) {
   c.id = novoId();
   c.origem = origem;
   c.bypass = motivo == Motivo::LIBERADO_BYPASS;
-  marcarEmLiberacao(porta, c.id, agora);
-  c.ref = portas[i].reservaRef;
+  marcarEmLiberacao(porta, DO_COMANDO, c.id, agora);
+  c.ref = portas[i].reservas[DO_COMANDO].ref;
   c.inicio = agora;
   enviarLiberar(i, agora);
   return motivo;
@@ -299,9 +312,11 @@ void atualizar(unsigned long agora) {
     }
     // Porta sem estado novo: passado o prazo em que ela ainda aceitaria o "abrir" (o pedido dela pode
     // ter chegado sem os estados), quem decide é a regra "sem comunicação".
-    if (p.emLiberacao && !visaoDaPorta(p.papel, agora).comunicando && agora - p.reservaEm >= PRAZO_LIBERACAO_MS) {
-      p.emLiberacao = false;
-      p.liberacaoIncerta = true;
+    for (Reserva& r : p.reservas) {
+      if (r.ativa && !visaoDaPorta(p.papel, agora).comunicando && agora - r.em >= PRAZO_LIBERACAO_MS) {
+        r.ativa = false;
+        r.incerta = true;
+      }
     }
 
     // Porta que some aberta ou tocando (placa sem energia, rádio cortado): o silêncio não quer dizer que
@@ -370,7 +385,7 @@ bool saidaAcionada() { return buzzerA.ligada() || buzzerB.ligada(); }
 bool condicaoCritica(unsigned long agora) {
   for (const PortaNaPortaria& p : portas) {
     if (!p.noticia.recente(agora)) continue;
-    if (p.liberada || p.aberta || p.alarme || p.emLiberacao) return true;
+    if (p.liberada || p.aberta || p.alarme || emLiberacao(p)) return true;
   }
   return false;
 }

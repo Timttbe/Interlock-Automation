@@ -53,7 +53,9 @@ typedef int (*FnInt)();
   void n##_mensagemContas(char*, int);             \
   bool n##_receberContas(const char*);             \
   int n##_aberturaComoNa803();                     \
-  int n##_contasComoNa803();
+  int n##_contasComoNa803();                       \
+  void n##_apagarNegadas();                        \
+  void n##_listaMudadaPela803(const char*);
 INSTANCIA_EXTERNA(porteiro)
 INSTANCIA_EXTERNA(porteiro_r)
 INSTANCIA_EXTERNA(porta_a)
@@ -77,13 +79,15 @@ struct Instancia {
   FnMensagemContas mensagemContas;
   FnReceberContas receberContas;
   FnInt aberturaComoNa803, contasComoNa803;
+  FnVoid apagarNegadas;
+  FnApagarConta listaMudadaPela803;  // void, mas a mesma assinatura serve
   bool usada;
 };
 #define INSTANCIA(n)                                                                                         \
   {n##_setup, n##_loop, n##_regra, n##_criarConta, n##_apagarConta, n##_definirSenha, n##_conferirSenha, \
    n##_versaoContas, n##_restaurarAdmin, n##_bypassPagina, n##_tempoAbertura, n##_alarmeForcada,         \
    n##_gravarOperacaoV1, n##_definirPermissoes, n##_permissoes, n##_mensagemContas, n##_receberContas,                 \
-   n##_aberturaComoNa803, n##_contasComoNa803, false}
+   n##_aberturaComoNa803, n##_contasComoNa803, n##_apagarNegadas, (FnApagarConta)n##_listaMudadaPela803, false}
 Instancia I_PORTEIRO = INSTANCIA(porteiro);
 Instancia I_PORTEIRO_R = INSTANCIA(porteiro_r);
 Instancia I_PORTA_A = INSTANCIA(porta_a);
@@ -139,6 +143,13 @@ const uint32_t IP_ESTRANHO = 10u | (99u << 24);  // 10.0.0.99: alguém na rede d
 bool flashQuebrada[3] = {};  // a gravação na NVS desta placa falha
 int tentativasFlash[3] = {};
 std::vector<Pacote> retidos;
+// Segura os pacotes de um tipo ('E' estado, 'R' resposta...) de uma placa para outra, até soltarRetidos().
+struct Retencao {
+  int de = -1, para = -1;
+  char tipo = 0;
+  std::vector<Pacote> pacotes;
+};
+Retencao retencao[2];
 bool verboso = false;
 bool gravar = false;
 std::vector<Pacote> gravados;
@@ -250,7 +261,14 @@ void passo() {
     if (emTransito[i].entrega <= agora) {
       const Pacote& p = emTransito[i];
       Placa& dst = placas[p.destino];
-      if (reterLiberar && p.destino == PA && p.dados.find("|L|") != std::string::npos) {
+      Retencao* r = nullptr;
+      for (Retencao& x : retencao)
+        if (x.de >= 0 && p.origemIp == ipDe(x.de) && p.destino == x.para &&
+            p.dados.find(std::string("|") + x.tipo + "|") != std::string::npos)
+          r = &x;
+      if (r) {
+        r->pacotes.push_back(p);
+      } else if (reterLiberar && p.destino == PA && p.dados.find("|L|") != std::string::npos) {
         retidos.push_back(p);
       } else if (calarEstadoA && p.origemIp == ipDe(PA) && p.dados.find("|E|") != std::string::npos) {
         // perdido
@@ -297,6 +315,15 @@ void passo() {
 }
 void rodar(unsigned long ms) {
   for (unsigned long i = 0; i < ms; i++) passo();
+}
+// Entrega na hora o que a retenção 'i' segurou (todos, ou só o mais novo) e esvazia; ela continua segurando.
+void soltarRetidos(int i, bool soOMaisNovo) {
+  std::vector<Pacote>& v = retencao[i].pacotes;
+  for (size_t k = soOMaisNovo && !v.empty() ? v.size() - 1 : 0; k < v.size(); k++) {
+    Placa& dst = placas[v[k].destino];
+    (v[k].canalNow ? dst.caixaNow : dst.caixa).push_back(v[k]);
+  }
+  v.clear();
 }
 
 void reiniciarTudo(unsigned long relogioInicial = 0) {
@@ -1922,6 +1949,116 @@ void cenarioPermissoes() {
           "lista com outra conta de nível admin: recusada (só a primeira, o admin, tem esse nível)");
 }
 
+void cenarioPermissoesForaDePasso() {
+  titulo("Permissões e a 8.0.3: porta atualizada depois da mudança, portaria que voltou e mudou a lista");
+  const int ABRIR = 1, TEMPOS = 4, TODAS = 15;
+  reiniciarTudo();
+  definirSenha(PORTARIA, "admin", "Nova#123");
+  criarConta(PORTARIA, "joao", "123456");
+  definirPermissoes(PORTARIA, "joao", ABRIR | TEMPOS);
+  rodar(5000);
+  confere(permissoes(PA, "joao") == (ABRIR | TEMPOS), "a A recebeu as permissões de joao");
+
+  // A porta A estava na 8.0.3 quando o admin mudou: tem a lista da versão certa, sem as permissões.
+  atual = PA;
+  placas[PA].inst->apagarNegadas();
+  desligar(PA);
+  rodar(100);
+  carregar(PA, &I_PORTA_A_R);
+  rodar(5000);
+  confere(logTem(PA, "fora de passo com a lista: pedindo a cópia da portaria") &&
+              permissoes(PA, "joao") == (ABRIR | TEMPOS),
+          "a A atualizada da 8.0.3 pede a cópia da portaria (mesma versão) e recebe as permissões");
+
+  // A portaria voltou para a 8.0.3, que criou maria: as portas recebem a lista dela, sem permissões (pode tudo).
+  atual = PORTARIA;
+  placas[PORTARIA].inst->listaMudadaPela803("maria");
+  rodar(5000);
+  confere(permissoes(PB, "joao") == TODAS && permissoes(PB, "maria") == TODAS,
+          "com a portaria na 8.0.3, as portas deixam todos fazerem tudo, como antes");
+  desligar(PORTARIA);
+  rodar(100);
+  carregar(PORTARIA, &I_PORTEIRO_R);
+  rodar(8000);
+  confere(logTem(PORTARIA, "fora de passo com a lista: versão nova para as portas"), "a portaria atualizada de novo vê");
+  confere(permissoes(PORTARIA, "joao") == (ABRIR | TEMPOS) && permissoes(PORTARIA, "maria") == 0,
+          "joao volta às permissões gravadas; maria, que não está nelas, não pode nada até o admin marcar");
+  confere(permissoes(PA, "joao") == (ABRIR | TEMPOS) && permissoes(PB, "joao") == (ABRIR | TEMPOS) &&
+              permissoes(PA, "maria") == 0 && permissoes(PB, "maria") == 0,
+          "a versão nova chega às portas: as três placas iguais");
+}
+
+void cenarioPedidoEComandoNaMesmaPorta() {
+  titulo("Pedido da A e botão A da portaria juntos: a recusa do botão não solta a reserva do pedido");
+  reiniciarTudo();
+  rodar(3000);
+  porta(PB, true);
+  rodar(1500);
+  // A A deixa de ouvir a B: para ela a B segue aberta; a portaria vê a B fechar.
+  retencao[0] = {PB, PA, 'E', {}};
+  porta(PB, false);
+  rodar(1200);
+  // O facial da A pede; a portaria libera, e a resposta fica presa no caminho.
+  retencao[1] = {PORTARIA, PA, 'R', {}};
+  acionar(PA, FACIAL);
+  rodar(20);
+  // O porteiro aperta o botão A: a A recusa (vê a B aberta) e o estado dela traz esse comando resolvido.
+  size_t m = marca(PORTARIA);
+  acionar(PORTARIA, BOTAO_A);
+  rodar(50);
+  confere(logTem(PORTARIA, "recusou abrir", m), "a A recusou o comando do botão");
+  // A A recebe o estado novo da B (fechada) e a B pede para abrir.
+  soltarRetidos(0, true);
+  rodar(5);
+  acionar(PB, FACIAL);
+  rodar(20);
+  // A resposta do pedido da A chega, ainda dentro do prazo dele.
+  soltarRetidos(1, false);
+  rodar(50);
+  confere(liberada(PA), "o pedido da A, liberado pela portaria, vale");
+  confere(!liberada(PB) && maiorSobreposicao == 0, "a B não é liberada: o pedido da A ainda podia valer");
+  retencao[0].de = retencao[1].de = -1;
+  rodar(8000);
+  confere(maiorSobreposicao == 0, "nunca as duas liberadas juntas");
+}
+
+void cenarioComandoDepoisDoPedidoResolvido() {
+  titulo("Pedido da A resolvido antes do botão A: o estado com esse pedido não encerra o 'abrir' preso");
+  reiniciarTudo();
+  acionar(PA, FACIAL);
+  confere(liberada(PA), "o facial da A libera");
+  porta(PA, true);
+  rodar(100);
+  porta(PA, false);
+  rodar(1500);
+  confere(!liberada(PA), "a A abriu, fechou e travou");
+  reterLiberar = true;
+  acionar(PORTARIA, BOTAO_A);  // fica preso na rede
+  rodar(1100);  // estados da A chegam, ainda com o pedido como o último que ela resolveu
+  calarEstadoDe = PB;  // a A não fica sabendo da B
+  calarEstadoPara = PA;
+  acionar(PORTARIA, BOTAO_B);
+  confere(!liberada(PB), "a portaria não solta a B: o 'abrir' da A pode chegar e ainda vale");
+  reterLiberar = false;
+  for (auto& p : retidos) emTransito.push_back({agora + 1, PA, p.origemIp, p.destinoIp, p.dados});
+  rodar(100);
+  confere(liberada(PA) && maiorSobreposicao == 0, "o 'abrir' preso chega a tempo e libera a A, sozinha");
+}
+
+void cenarioBootComFlashQuebrada() {
+  titulo("Botão BOOT com a flash falhando: avisa o erro e não reinicia (reiniciando, voltaria a senha de antes)");
+  reiniciarTudo();
+  rodar(1000);
+  flashQuebrada[PORTARIA] = true;
+  placas[PORTARIA].entrada[PINO_BOOT] = 0;
+  rodar(11000);
+  placas[PORTARIA].entrada[PINO_BOOT] = 1;
+  rodar(200);
+  confere(logTem(PORTARIA, "Botão BOOT: ERRO, a flash não gravou") && !logTem(PORTARIA, "Reiniciando"),
+          "a portaria registra o erro e não reinicia");
+  confere(senhaConfere(PORTARIA, "admin", "interlock123"), "a senha de fábrica do admin vale até reiniciar");
+}
+
 int main(int argc, char** argv) {
   // simulador <n> [-v]: roda o cenário n (placas recém-ligadas); sem n, mostra quantos são.
   void (*cenarios[])() = {
@@ -1943,7 +2080,8 @@ int main(int argc, char** argv) {
       cenarioBotaoNaLiberacaoPropria, cenarioPortariaReiniciaNaLiberacaoLonga, cenarioPortaReiniciaNaLiberacaoLonga,
       cenarioPortaReiniciaComPortariaSabendo, cenarioComandoIncertoTempoMudou, cenarioEstadoAtrasadoNaoApagaComando,
       cenarioAlarmeForcadaPadrao, cenarioOtaConfirmaPeloEspNow, cenarioOtaSozinhoNaoConfirma,
-      cenarioPermissoes};
+      cenarioPermissoes, cenarioPermissoesForaDePasso, cenarioPedidoEComandoNaMesmaPorta,
+      cenarioComandoDepoisDoPedidoResolvido, cenarioBootComFlashQuebrada};
   int total = sizeof(cenarios) / sizeof(cenarios[0]);
   if (argc < 2) {
     printf("%d\n", total);

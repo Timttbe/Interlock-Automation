@@ -95,6 +95,10 @@ simulador a reinicia (cenários 13, 14 e 20).
 | 61 | Firmware novo (OTA) com o roteador fora: confirmado com a rede própria no ar (para um OTA de correção) e as outras placas conversando pelo ESP-NOW |
 | 62 | Firmware novo sem roteador e sem as outras placas: não confirma, e em 5 min tenta voltar ao anterior |
 | 63 | Permissões por conta: escolhidas na portaria, copiadas para as portas, mantidas na troca de senha e no reinício; lista sem o campo `p` (portaria 8.0.3) aceita com tudo liberado; `p` com tamanho errado recusa a lista; a lista gravada só tem nível 0 ou 1, como a 8.0.3 espera |
+| 64 | Permissões e a 8.0.3: uma porta atualizada da 8.0.3 depois da mudança pede a cópia da portaria; uma portaria que voltou para a 8.0.3 (que mudou a lista) grava versão nova ao atualizar de novo, e uma conta criada pela 8.0.3 fica sem permissões até o admin marcar |
+| 65 | Pedido da A e botão A da portaria juntos: a A recusa o botão (vê a B aberta), mas a resposta do pedido ainda pode chegar; a portaria segura a B até ela |
+| 66 | Pedido da A resolvido antes do botão A, com o "abrir" preso na rede: o estado com o pedido não encerra a reserva do botão, e a B espera |
+| 67 | Botão BOOT com a flash falhando: registra o erro e não reinicia (a senha de fábrica do admin vale até reiniciar) |
 
 O ESP-NOW fica ligado em todos os cenários, como no firmware, com fila, atraso e perda próprios (só os
 cenários 11 e 12 desligam os dois caminhos). Um quadro de ESP-NOW acima de 250 bytes conta como falha. A troca

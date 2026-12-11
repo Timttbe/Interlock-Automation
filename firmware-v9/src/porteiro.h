@@ -23,6 +23,15 @@ struct ResultadoComando {
   unsigned long quando = 0;
 };
 
+// Uma liberação que a portaria autorizou e a porta ainda pode aceitar (porteiro.cpp, tratarEstadoPorta).
+struct Reserva {
+  bool ativa = false;
+  bool incerta = false;  // o prazo venceu sem estado novo: o "abrir" pode ter aberto a porta
+  uint32_t id = 0;       // pedido ou comando dessa liberação
+  uint32_t ref = 0;      // seq da porta em que ela se baseou
+  unsigned long em = 0;
+};
+
 // O que a portaria sabe de uma porta (último ESTADO recebido dela).
 struct PortaNaPortaria {
   Papel papel = Papel::PORTA_A;
@@ -31,11 +40,9 @@ struct PortaNaPortaria {
   uint32_t restanteMs = 0, abertaHaS = 0;
   char modo = 'I';
   Origem origem = Origem::DESCONHECIDA;
-  bool emLiberacao = false;  // a portaria liberou e a porta ainda pode aceitar (porteiro.cpp, tratarEstadoPorta)
-  bool liberacaoIncerta = false;  // o prazo venceu sem estado novo: o "abrir" pode ter aberto a porta
-  uint32_t reservaId = 0;    // pedido ou comando dessa liberação
-  uint32_t reservaRef = 0;   // seq da porta em que ela se baseou
-  unsigned long reservaEm = 0;
+  // A do pedido da própria porta e a do comando da portaria: as duas podem estar em aberto juntas (o porteiro
+  // aperta junto com o facial), e a porta resolver uma não diz nada da outra.
+  Reserva reservas[2];
   bool buzzer = false;
   bool sumiu = false;  // sem comunicação com a porta aberta ou em alarme: o buzzer avisa (porteiro.cpp)
   ResultadoComando resultado;

@@ -61,7 +61,7 @@ String definirPermissoes(const String& nome, uint8_t permissoes, const String& q
 String apagarConta(const String& nome, const String& quem);
 String definirSenha(const String& nome, const String& senha, const String& quem);
 // Botão BOOT: o admin volta para a SENHA_FABRICA (nas portas, até a próxima cópia da portaria).
-void restaurarSenhaAdmin();
+bool restaurarSenhaAdmin();  // false = a flash não gravou (vale só até reiniciar)
 // Restaurar padrão de fábrica pela página: apaga todas as contas da NVS. Falso se a flash falhou.
 bool apagarContas();
 

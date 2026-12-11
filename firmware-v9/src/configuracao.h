@@ -48,7 +48,7 @@ bool salvarRede();
 bool salvarOperacao();
 bool salvarPapel(uint8_t papel);  // vale a partir do reinício
 // Botão BOOT: Wi-Fi de fábrica, IP automático, grupo 1 e a senha de fábrica na rede própria.
-void restaurarRedeDeFabrica();
+bool restaurarRedeDeFabrica();  // false = a flash não gravou
 // Página (admin): apaga toda a configuração (as contas ficam em contas.cpp). O diário de eventos
 // continua. Falso se a flash falhou.
 bool apagarConfiguracao();

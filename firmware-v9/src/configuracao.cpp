@@ -173,9 +173,10 @@ bool salvarOperacao() {
   oper.tempoAberturaS = cfgOperacao.tempoAberturaS;
   oper.tempoAlarmeS = cfgOperacao.tempoAlarmeS;
   oper.liberarSemComunicacao = cfgOperacao.liberarSemComunicacao;
-  // Com a flash falhando, uma tentativa só (quem chama tenta de novo, e o que já está gravado igual é pulado).
-  return gravar("oper", MAGIC_OPERACAO, VERSAO_OPERACAO, oper) &&
-         gravar("forcada", MAGIC_FORCADA, VERSAO_FORCADA, cfgOperacao.alarmeForcadaS);
+  // "forcada" antes: a flash falhando no meio deixa só ela nova, nunca a regra ou os tempos de "oper" (quem
+  // chama diz "nada mudou"). Uma tentativa só por vez: quem chama tenta de novo, e o que está igual é pulado.
+  return gravar("forcada", MAGIC_FORCADA, VERSAO_FORCADA, cfgOperacao.alarmeForcadaS) &&
+         gravar("oper", MAGIC_OPERACAO, VERSAO_OPERACAO, oper);
 }
 
 bool salvarPapel(uint8_t papel) {
@@ -184,11 +185,11 @@ bool salvarPapel(uint8_t papel) {
   return gravar("placa", MAGIC_PLACA, VERSAO_PLACA, nova);  // cfgPlaca só muda no próximo boot
 }
 
-void restaurarRedeDeFabrica() {
+bool restaurarRedeDeFabrica() {
   redeDeFabrica();
-  salvarRede();
+  bool ok = salvarRede();
   strlcpy(segredos.senhaRedePropria, SENHA_FABRICA, sizeof(segredos.senhaRedePropria));
-  gravar("segredos", MAGIC_SEGREDOS, VERSAO_SEGREDOS, segredos);
+  return gravar("segredos", MAGIC_SEGREDOS, VERSAO_SEGREDOS, segredos) && ok;
 }
 
 bool apagarConfiguracao() {

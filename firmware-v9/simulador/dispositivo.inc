@@ -140,6 +140,27 @@ int JUNTA(INSTANCIA, _contasComoNa803)() {
     if (l.contas[i].nivel > 1) return 0;
   return 1;
 }
+// A placa estava na 8.0.3 quando o admin mudou as permissões: a lista certa, sem o registro delas.
+void JUNTA(INSTANCIA, _apagarNegadas)() {
+  Preferences p;
+  p.begin("itl8c", false);
+  p.remove("negadas");
+  p.end();
+}
+// A portaria voltou para a 8.0.3, que criou uma conta: a lista (na memória e na "lista") muda de versão, com o
+// nível só 0 ou 1 (a 8.0.3 não conhece as permissões), e o registro delas ("negadas") fica o de antes.
+void JUNTA(INSTANCIA, _listaMudadaPela803)(const char* novaConta) {
+  INSTANCIA::preencher(INSTANCIA::contas[INSTANCIA::totalContas++], novaConta, 0, "123456");
+  for (uint8_t i = 0; i < INSTANCIA::totalContas; i++) INSTANCIA::contas[i].nivel &= 0x0F;
+  INSTANCIA::versao = 0x00803803;
+  static uint8_t bloco[sizeof(INSTANCIA::ListaContas) + INSTANCIA::TAM_EXTRA_REGISTRO];
+  size_t n = INSTANCIA::montarRegistro(INSTANCIA::MAGIC_CONTAS, 1, &INSTANCIA::lista, sizeof(INSTANCIA::lista),
+                                       bloco, sizeof(bloco));
+  Preferences p;
+  p.begin("itl8c", false);
+  p.putBytes("lista", bloco, n);
+  p.end();
+}
 // A cópia das contas como a portaria manda, e a porta recebendo uma (cenário da portaria na 8.0.3).
 void JUNTA(INSTANCIA, _mensagemContas)(char* saida, int n) { strlcpy(saida, INSTANCIA::contasParaMensagem().c_str(), n); }
 bool JUNTA(INSTANCIA, _receberContas)(const char* dados) { return INSTANCIA::contasDaMensagem(dados); }
