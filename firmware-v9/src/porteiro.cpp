@@ -198,11 +198,10 @@ VisaoPorta visaoDaPorta(Papel porta, unsigned long agora) {
   v.comunicando = p.noticia.recente(agora);
   v.liberada = p.liberada;
   v.aberta = p.aberta;
-  // Sumida aberta ou liberada, com um "abrir" sem resposta, ou sem notícia desde que a portaria ligou:
-  // ocupada por 35 s.
+  // Também com um "abrir" sem resposta nem estado novo: ela pode ter aberto antes de sumir.
   const unsigned long segurar = SEM_COMUNICACAO_MS + SEGURAR_OCUPADA_MS;
-  bool ocupada = p.noticia.recebida ? (p.aberta || p.liberada) && agora - p.noticia.em < segurar : agora < segurar;
-  v.ocupadaHaPouco = !v.comunicando && (ocupada || (p.liberacaoIncerta && agora - p.reservaEm < segurar));
+  v.ocupadaHaPouco = !v.comunicando && (segueOcupada(p.noticia.recebida, p.aberta || p.liberada, p.noticia.em, agora, segurar) ||
+                                        segueOcupada(true, p.liberacaoIncerta, p.reservaEm, agora, segurar));
   return v;
 }
 
@@ -221,8 +220,8 @@ Motivo avaliarAbertura(Papel porta, unsigned long agora) { return avaliar(porta,
 
 Motivo abrirPelaPortaria(Papel porta, Origem origem, unsigned long agora) {
   uint8_t i = idx(porta);
-  // Um "abrir" para esta porta ainda sem resposta: não manda outro. A porta recusaria o segundo (já
-  // resolveu o primeiro), e a recusa tiraria a reserva do primeiro antes de o estado dela chegar.
+  // Um "abrir" para esta porta ainda sem resposta: não manda outro. A porta recusaria o segundo como
+  // atrasado (já resolveu o primeiro), e o guarda veria uma recusa à toa. A reserva fica de qualquer jeito.
   if (comandos[i].ativo) return Motivo::LIBERADO;
   Motivo motivo = avaliarAbertura(porta, agora);
   bool ok = motivoLibera(motivo);

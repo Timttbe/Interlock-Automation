@@ -67,3 +67,10 @@ Motivo decidirAbertura(const VisaoPorta& outra, bool outraEmLiberacao, bool bypa
 // estão fechadas, a porta B cede. Se esta porta já foi aberta, não adianta travar: fica como está.
 // Vale também para uma liberação feita com o bypass, assim que ele desligar (porta.cpp).
 bool deveCancelarLiberacao(bool souPortaA, bool minhaPortaAberta, const VisaoPorta& outra);
+
+// VisaoPorta.ocupadaHaPouco, igual na porta e na portaria. Sem comunicação, a outra porta segue ocupada por
+// 'segurarMs' depois da última notícia dela ('desde'), se era de aberta ou liberada; sem notícia nenhuma,
+// desde que esta placa ligou ('agora' é o millis desde o boot). Na volta do millis() (49,7 dias) pode
+// segurar uma vez mais: lado seguro.
+bool segueOcupada(bool teveNoticia, bool estavaOcupada, unsigned long desde, unsigned long agora,
+                  unsigned long segurarMs);

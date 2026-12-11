@@ -99,12 +99,8 @@ VisaoPorta visaoOutra(unsigned long agora) {
   v.comunicando = infoOutra.noticia.recente(agora);
   v.liberada = infoOutra.liberada;
   v.aberta = infoOutra.aberta;
-  // Sumida aberta ou liberada, ou sem notícia nenhuma desde que esta placa ligou: ocupada por 35 s.
-  // Na volta do millis() (49,7 dias) pode segurar uma vez mais 35 s: lado seguro.
-  const unsigned long segurar = SEM_COMUNICACAO_MS + SEGURAR_OCUPADA_MS;
-  v.ocupadaHaPouco = !v.comunicando && (infoOutra.noticia.recebida ? (infoOutra.aberta || infoOutra.liberada) &&
-                                                                         agora - infoOutra.noticia.em < segurar
-                                                                   : agora < segurar);
+  v.ocupadaHaPouco = !v.comunicando && segueOcupada(infoOutra.noticia.recebida, infoOutra.aberta || infoOutra.liberada,
+                                                    infoOutra.noticia.em, agora, SEM_COMUNICACAO_MS + SEGURAR_OCUPADA_MS);
   return v;
 }
 

@@ -1273,7 +1273,7 @@ void cenarioPortariaReiniciaSemAPorta() {
   regra(PORTARIA, true);  // o regra() do simulador não grava na flash
   rodar(7000);  // passou o "acabou de ligar" (5 s)
   acionar(PORTARIA, BOTAO_B);
-  confere(!liberada(PB) && logTem(PORTARIA, "ficou sem comunicação aberta"), "sem nunca ter ouvido a A, a portaria segura a B");
+  confere(!liberada(PB) && logTem(PORTARIA, "sem notícia recente da outra porta"), "sem nunca ter ouvido a A, a portaria segura a B");
   rodar(29000);
   acionar(PORTARIA, BOTAO_B);
   confere(liberada(PB), "35 s depois de ligar, vale a regra 'liberar'");

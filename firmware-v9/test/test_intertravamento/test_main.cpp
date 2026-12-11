@@ -71,6 +71,16 @@ void test_sumiu_ocupada_segura_a_regra_liberar() {
   TEST_ASSERT_FALSE(motivoLibera(Motivo::OUTRA_SUMIU_OCUPADA));
 }
 
+void test_segue_ocupada() {
+  const unsigned long T = 35000;
+  TEST_ASSERT_TRUE(segueOcupada(true, true, 1000, 1000 + T - 1, T));  // sumiu aberta ou liberada: segura
+  TEST_ASSERT_FALSE(segueOcupada(true, true, 1000, 1000 + T, T));
+  TEST_ASSERT_FALSE(segueOcupada(true, false, 1000, 2000, T));         // sumiu fechada e travada: não
+  TEST_ASSERT_TRUE(segueOcupada(false, false, 0, T - 1, T));           // nunca soube dela, recém-ligada
+  TEST_ASSERT_FALSE(segueOcupada(false, false, 0, T, T));
+  TEST_ASSERT_TRUE(segueOcupada(true, true, 0xFFFFF000UL, 0x1000UL, T));  // atravessa a volta do millis()
+}
+
 void test_em_liberacao_vale_mesmo_sem_comunicacao() {
   confere(Motivo::OUTRA_EM_LIBERACAO, decidirAbertura(SEM_COMUNICACAO, true, false, true));
 }
@@ -251,6 +261,7 @@ static int rodarTestes() {
   RUN_TEST(test_bypass_libera_sempre);
   RUN_TEST(test_sem_comunicacao_segue_a_regra);
   RUN_TEST(test_sumiu_ocupada_segura_a_regra_liberar);
+  RUN_TEST(test_segue_ocupada);
   RUN_TEST(test_em_liberacao_vale_mesmo_sem_comunicacao);
   RUN_TEST(test_quem_libera);
   RUN_TEST(test_motivo_vindo_da_rede);
