@@ -188,6 +188,8 @@ void h_log(int d, const char* t) {
   if (verboso) printf("        %7.3f %s %s", agora / 1000.0, NOMES[d], t);
 }
 void h_reiniciar(int d) { printf("        !! %s pediu reinício\n", NOMES[d]); }
+bool otaPendente[3] = {};  // a placa liga com um firmware novo, ainda em teste
+int h_otaPendente(int d) { return otaPendente[d]; }
 int h_flashFalha(int d) {
   if (!flashQuebrada[d]) return 0;
   tentativasFlash[d]++;
@@ -195,7 +197,7 @@ int h_flashFalha(int d) {
 }
 
 HostApi API = {h_millis, h_digitalRead, h_digitalWrite, h_udpEnviar, h_udpReceber,
-               h_nowEnviar, h_nowReceber, h_aleatorio, h_wifi, h_log, h_reiniciar, h_flashFalha, ipDe};
+               h_nowEnviar, h_nowReceber, h_aleatorio, h_wifi, h_log, h_reiniciar, h_flashFalha, ipDe, h_otaPendente};
 int atual = 0;  // placa que está rodando agora
 namespace sim {
 const HostApi* host() { return &API; }
@@ -291,7 +293,7 @@ void reiniciarTudo(unsigned long relogioInicial = 0) {
   calarRespostaDe = calarRespostaPara = -1;
   retidos.clear();
   replayNowDe = -1;
-  for (int d = 0; d < 3; d++) flashQuebrada[d] = tentativasFlash[d] = 0;
+  for (int d = 0; d < 3; d++) flashQuebrada[d] = tentativasFlash[d] = otaPendente[d] = 0;
   perda = 0;
   bypassEsperado = false;
   maiorSobreposicao = sobreposicaoAtual = 0;
@@ -1798,6 +1800,40 @@ void cenarioAlarmeForcadaPadrao() {
   confere(!buzzer(PA), "fechou: alarme encerrado");
 }
 
+void cenarioOtaConfirmaPeloEspNow() {
+  titulo("Firmware novo com o roteador fora: confirma conversando com as outras placas pelo ESP-NOW");
+  reiniciarTudo();
+  rodar(2000);
+  roteador = false;
+  desligar(PA);
+  rodar(100);
+  otaPendente[PA] = true;  // a A volta do OTA com o firmware novo e o roteador cai
+  carregar(PA, &I_PORTA_A_R);
+  rodar(30000);
+  confere(!logTem(PA, "confirmado:"), "30 s: ainda em teste");
+  rodar(31000);
+  confere(logTem(PA, "confirmado:") && logTem(PA, "conversando com outra placa"), "60 s estável e falando com as outras: confirmado");
+  acionar(PA, FACIAL);
+  confere(liberada(PA), "e a A funciona pelo ESP-NOW");
+}
+
+void cenarioOtaSozinhoNaoConfirma() {
+  titulo("Firmware novo sem roteador e sem as outras placas: não confirma e tenta voltar ao anterior em 5 min");
+  reiniciarTudo();
+  rodar(2000);
+  roteador = false;
+  desligar(PORTARIA);
+  desligar(PB);
+  desligar(PA);
+  rodar(100);
+  otaPendente[PA] = true;
+  carregar(PA, &I_PORTA_A_R);
+  rodar(299000);
+  confere(!logTem(PA, "confirmado:") && !logTem(PA, "não confirmou"), "quase 5 min: nem confirmado, nem voltou");
+  rodar(2000);
+  confere(logTem(PA, "não confirmou") && !logTem(PA, "confirmado:"), "5 min: tenta voltar ao firmware anterior");
+}
+
 int main(int argc, char** argv) {
   // simulador <n> [-v]: roda o cenário n (placas recém-ligadas); sem n, mostra quantos são.
   void (*cenarios[])() = {
@@ -1818,7 +1854,7 @@ int main(int argc, char** argv) {
       cenarioLiberadaPorMaisTempo, cenarioLiberadaPorMaisTempoSemPortaria, cenarioComandoIncertoTempoLongo,
       cenarioBotaoNaLiberacaoPropria, cenarioPortariaReiniciaNaLiberacaoLonga, cenarioPortaReiniciaNaLiberacaoLonga,
       cenarioPortaReiniciaComPortariaSabendo, cenarioComandoIncertoTempoMudou, cenarioEstadoAtrasadoNaoApagaComando,
-      cenarioAlarmeForcadaPadrao};
+      cenarioAlarmeForcadaPadrao, cenarioOtaConfirmaPeloEspNow, cenarioOtaSozinhoNaoConfirma};
   int total = sizeof(cenarios) / sizeof(cenarios[0]);
   if (argc < 2) {
     printf("%d\n", total);

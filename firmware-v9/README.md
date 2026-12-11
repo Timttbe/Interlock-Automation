@@ -119,7 +119,7 @@ contas. O diário continua.
 |---|---|
 | Programa travado por 15 s | O watchdog reinicia a placa. Reiniciando, o relé desliga e a porta trava |
 | 4 reinícios seguidos por falha (erro no programa, watchdog ou queda de tensão) | Modo seguro: a placa não conversa com as outras, que a veem como sem comunicação e seguem a regra "sem comunicação". A página e o OTA continuam no ar. Sai pela página (Sistema) ou desligando da energia |
-| Firmware novo instável | Ele só é confirmado depois de 60 s ligado e com a rede no ar (o Wi-Fi do prédio, se estiver configurado). Se a placa reiniciar antes disso, o bootloader volta ao anterior. Se em 5 min não houver rede, o próprio firmware volta. Se nem a volta funcionar, ele fica e o diário registra o erro |
+| Firmware novo instável | Ele só é confirmado depois de 60 s ligado e conversando com outra placa (pelo roteador ou pelo ESP-NOW) ou com a rede no ar (o Wi-Fi do prédio, se estiver configurado). Com o roteador caindo e voltando, as placas conversando já confirmam, e sem Wi-Fi a rede própria liga para um OTA de correção. Se a placa reiniciar antes disso, o bootloader volta ao anterior. Se em 5 min não houver nem outra placa nem rede, o próprio firmware volta. Se nem a volta funcionar, ele fica e o diário registra o erro |
 | Memória fragmentada (maior bloco livre abaixo de 8 KiB por 1 min) | Reinício controlado, nunca com porta liberada ou buzzer tocando |
 | Queda de tensão (brownout) | A placa reinicia, e o motivo aparece em Sistema e no diário. Confira a fonte |
 | Registro da NVS estragado | Aquele grupo (rede, funcionamento, papel ou segredos) volta ao padrão de fábrica, e o diário registra |
@@ -169,7 +169,7 @@ registro estragado, texto comprido, falha da flash, gravação que falha no meio
 Precisa de gcc e g++ no PATH (MSYS2/MinGW). O ambiente liga tudo estático (`scripts/testes_pc.py`) para
 não depender das DLLs do compilador.
 
-O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 61 cenários, e serve as
+O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 63 cenários, e serve as
 páginas para ver sem placa nenhuma.
 
 Antes de gravar nas placas: compile os dois ambientes, rode os testes, rode o simulador com os dois perfis
@@ -524,6 +524,8 @@ Achados de uma revisão da 8.0.3 (Codex, Kiro, simulador), conferidos no código
   confirmação ao mudar a regra para "liberar"; o formulário de funcionamento acompanha uma mudança feita em
   outra sessão; "Minha senha" pede a senha nova duas vezes; o bloco do buzzer diz "sem notícia da Porta X"
   quando uma porta some; textos de confirmação do reinício e da rede.
+- O firmware novo de um OTA também é confirmado conversando com outra placa pelo ESP-NOW, com o roteador fora
+  ou caindo (antes, só com o Wi-Fi no ar; em 5 min sem Wi-Fi ele voltava para o anterior).
 - O registro diz por que o Wi-Fi caiu (motivo do driver e sinal), quantas quedas houve desde que a placa ligou
   e, na volta, quanto tempo ficou fora. Antes dizia só "Wi-Fi caiu".
 - Simulador: 3 cenários novos (bypass desligando com as duas liberadas; "abrir" preso durante um pedido

@@ -8,9 +8,10 @@
 // continuam no ar para corrigir. Sai do modo seguro pela página (reinicia normal) ou ao desligar
 // da energia.
 //
-// Firmware novo (OTA): ele só é confirmado depois de ESTAVEL_MS rodando com a rede no ar (Wi-Fi
-// ou rede própria). Se reiniciar antes, o bootloader volta para a versão anterior. Se em 5 min a
-// rede não subir, ele mesmo pede a volta.
+// Firmware novo (OTA): ele só é confirmado depois de ESTAVEL_MS rodando e conversando com outra placa
+// (UDP ou ESP-NOW) ou com a rede no ar (Wi-Fi; sem Wi-Fi configurado, a rede própria). Se reiniciar
+// antes, o bootloader volta para a versão anterior. Se em 5 min nada disso acontecer, ele mesmo pede
+// a volta.
 
 class JsonEscritor;
 

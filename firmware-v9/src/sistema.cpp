@@ -9,6 +9,8 @@
 #include "entradas.h"
 #include "json.h"
 #include "logica.h"
+#include "papel.h"
+#include "protocolo.h"
 #include "rede_wifi.h"
 #include "registro.h"
 
@@ -61,9 +63,20 @@ void conferirFirmwareNovo() {
                      estado == ESP_OTA_IMG_PENDING_VERIFY;
 }
 
-// Rede que confirma um firmware novo. Com Wi-Fi configurado, só ele: a rede própria liga sozinha
-// depois de AP_SEM_WIFI_MS sem Wi-Fi e confirmaria um firmware que não conecta mais no roteador.
-bool redeConfirma() { return cfgRede.ssid[0] ? wifiConectado() : redePropriaLigada(); }
+// Rede que confirma um firmware novo, ou nullptr. Conversar com outra placa (UDP ou ESP-NOW) prova que o
+// intertravamento funciona, mesmo com o roteador caindo e voltando, e sem Wi-Fi a rede própria liga sozinha
+// para um OTA de correção. Sem outra placa, com Wi-Fi configurado, só ele: a rede própria liga depois de
+// AP_SEM_WIFI_MS sem Wi-Fi e confirmaria um firmware que não conecta em nada.
+const char* redeConfirma() {
+  if (papelDefinido()) {
+    for (uint8_t i = 0; i < NUM_PAPEIS; i++) {
+      Papel p = static_cast<Papel>(i);
+      if (p != meuPapel() && parOnline(p)) return "conversando com outra placa";
+    }
+  }
+  if (cfgRede.ssid[0]) return wifiConectado() ? "com o Wi-Fi no ar" : nullptr;
+  return redePropriaLigada() ? "com a rede própria no ar" : nullptr;
+}
 
 // Reiniciar (ou voltar o firmware) com a porta liberada a travaria no meio da passagem, e com ela aberta
 // a placa ficaria muda alguns segundos com a passagem em curso: espera ela fechar e travar, no máximo
@@ -86,10 +99,11 @@ void prepararReinicio() {
 void ficouEstavel(unsigned long agora) {
   estavel = true;
   rtcBoots = 0;  // o próximo reinício começa a contar do zero; bootsSeguidos fica para a página
-  if (firmwarePendente && redeConfirma()) {
+  const char* rede = firmwarePendente ? redeConfirma() : nullptr;
+  if (rede) {
     if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
       firmwarePendente = false;
-      registrar("Firmware %s confirmado: ficou %lu s estável com a rede no ar", FW_VERSAO, agora / 1000);
+      registrar("Firmware %s confirmado: ficou %lu s estável, %s", FW_VERSAO, agora / 1000, rede);
     }
   }
 }
@@ -156,7 +170,8 @@ void atualizarSistema(unsigned long agora) {
   if (!estavel && agora >= ESTAVEL_MS) ficouEstavel(agora);
   if (estavel && firmwarePendente && redeConfirma()) ficouEstavel(agora);
   if (firmwarePendente && agora >= CONFIRMAR_ATE_MS && !reiniciar && podeReiniciar(CONFIRMAR_ATE_MS, agora)) {
-    registrar("Firmware novo não confirmou a rede em %lu s: voltando para o anterior", CONFIRMAR_ATE_MS / 1000);
+    registrar("Firmware novo não confirmou a rede em %lu s (nem Wi-Fi, nem outra placa): voltando para o anterior",
+              CONFIRMAR_ATE_MS / 1000);
     prepararReinicio();
     esp_err_t erro = esp_ota_mark_app_invalid_rollback_and_reboot();  // só volta daqui se falhar
     // Sem isto tentaria de novo a cada volta do laço, travando a porta e calando o buzzer toda vez.

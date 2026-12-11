@@ -17,6 +17,7 @@ struct HostApi {
   void (*reiniciar)(int dispositivo);
   int (*flashFalha)(int dispositivo);  // 1 = a gravação na NVS falha (cenário da flash quebrada)
   uint32_t (*ipLocal)(int dispositivo);
+  int (*otaPendente)(int dispositivo);  // 1 = esta placa roda um firmware novo ainda não confirmado
 };
 
 namespace sim {
