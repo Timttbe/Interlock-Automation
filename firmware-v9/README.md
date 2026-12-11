@@ -168,7 +168,7 @@ registro estragado, texto comprido, falha da flash, gravação que falha no meio
 Precisa de gcc e g++ no PATH (MSYS2/MinGW). O ambiente liga tudo estático (`scripts/testes_pc.py`) para
 não depender das DLLs do compilador.
 
-O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 59 cenários, e serve as
+O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 60 cenários, e serve as
 páginas para ver sem placa nenhuma.
 
 Antes de gravar nas placas: compile os dois ambientes, rode os testes, rode o simulador com os dois perfis
@@ -487,6 +487,12 @@ Auditoria final do Kiro (GPT), todos os caminhos que soltam um relé:
   porta aberta e cada uma trava ao fechar; cortar daria alarme de porta forçada); um "abrir" atrasado da
   portaria de antes de ela reiniciar só soltaria a A dentro de uns 50 ms depois de a B abrir, e as portas se
   resolvem em milissegundos como no limite dos dois pedidos no mesmo instante.
+
+Revisão do Codex da lógica do intertravamento:
+- Um estado da porta preso na rede, de antes de um "abrir" da portaria, não apaga mais esse "abrir" quando ele
+  ficou sem resposta. Antes, se os estados da A se perdessem por mais de 5 s e um velho chegasse depois, a
+  portaria achava a A travada e soltava a B, até com a regra "bloquear" (cenário 59). Agora a reserva só acaba
+  com um estado que prove que o "abrir" foi resolvido (`cmd` ou `vel`), como a reserva normal.
 
 Achados de uma revisão da 8.0.3 (Codex, Kiro, simulador), conferidos no código:
 - Bypass desligado volta a valer na hora, também para as portas liberadas com ele: com as duas liberadas e

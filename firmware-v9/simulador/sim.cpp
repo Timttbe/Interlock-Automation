@@ -107,6 +107,8 @@ std::vector<Pacote> emTransito;
 bool reterLiberar = false;  // segura os LIBERAR para a porta A (cenário do comando atrasado)
 bool calarEstadoA = false;  // some com os ESTADO da porta A (os outros pacotes dela passam)
 bool reterRespostaA = false;  // segura as RESPOSTA da portaria para a porta A (some com elas)
+bool reterEstadoA = false;    // segura os ESTADO da porta A para a portaria (soltarEstadoAntigoA entrega o primeiro)
+std::vector<Pacote> estadosRetidos;
 int calarEstadoDe = -1, calarEstadoPara = -1;  // some com os ESTADO de uma placa para outra
 const int TODAS = 9;                            // calarEstadoPara: para todas as outras
 int calarRespostaDe = -1, calarRespostaPara = -1;  // some com as RESPOSTA de uma placa para outra
@@ -228,6 +230,8 @@ void passo() {
         retidos.push_back(p);
       } else if (calarEstadoA && p.origemIp == ipDe(PA) && p.dados.find("|E|") != std::string::npos) {
         // perdido
+      } else if (reterEstadoA && p.origemIp == ipDe(PA) && p.destino == PORTARIA && p.dados.find("|E|") != std::string::npos) {
+        estadosRetidos.push_back(p);
       } else if (reterRespostaA && p.destino == PA && p.dados.find("|R|") != std::string::npos) {
         // perdido
       } else if (calarEstadoDe >= 0 && p.origemIp == ipDe(calarEstadoDe) &&
@@ -276,6 +280,8 @@ void reiniciarTudo(unsigned long relogioInicial = 0) {
   reterLiberar = false;
   calarEstadoA = false;
   reterRespostaA = false;
+  reterEstadoA = false;
+  estadosRetidos.clear();
   calarEstadoDe = calarEstadoPara = -1;
   calarRespostaDe = calarRespostaPara = -1;
   retidos.clear();
@@ -1713,6 +1719,44 @@ void cenarioComandoIncertoTempoMudou() {
   confere(liberada(PB) && maiorSobreposicao == 0, "66 s: a B abre");
 }
 
+void soltarEstadoAntigoA() {  // entrega agora (por UDP) o estado mais antigo que ficou preso; os outros se perdem
+  for (const Pacote& p : estadosRetidos) {
+    if (p.canalNow) continue;
+    placas[PORTARIA].caixa.push_back(p);  // direto na caixa: de volta à rede, ele ficaria preso de novo
+    break;
+  }
+  estadosRetidos.clear();
+}
+
+void cenarioEstadoAtrasadoNaoApagaComando() {
+  titulo("'Abrir' sem resposta e um estado da A de antes dele chega atrasado: a portaria não solta a B");
+  reiniciarTudo();
+  tempoAbertura(PA, 20);
+  rodar(2000);
+  calarEstadoDe = PA;  // a B não ouve a A
+  calarEstadoPara = PB;
+  calarRespostaDe = PA;  // e a resposta da A à portaria se perde
+  calarRespostaPara = PORTARIA;
+  reterEstadoA = true;  // os estados da A para a portaria ficam presos na rede
+  rodar(1100);          // um estado da A ainda travada fica preso
+  acionar(PORTARIA, BOTAO_A);
+  confere(liberada(PA), "a A liberou por 20 s, sem a portaria ficar sabendo");
+  rodar(6500);  // a A sumiu para a portaria: o 'abrir' fica incerto
+  size_t m = marca(PORTARIA);
+  soltarEstadoAntigoA();  // chega o estado velho, de antes do 'abrir'
+  rodar(100);
+  acionar(PORTARIA, BOTAO_B);
+  rodar(300);
+  confere(!liberada(PB) && liberada(PA), "regra 'bloquear': a B segue travada; o estado velho não prova que a A travou");
+  confere(!logTem(PORTARIA, "Porta B liberada", m), "a portaria não liberou a B");
+  reterEstadoA = false;  // a A volta de verdade, já travada: o estado novo prova o fim do "abrir"
+  calarEstadoDe = calarRespostaDe = -1;
+  rodar(15000);
+  acionar(PORTARIA, BOTAO_B);
+  rodar(300);
+  confere(!liberada(PA) && liberada(PB) && maiorSobreposicao == 0, "a A voltou travada: a reserva acaba e a B abre");
+}
+
 int main(int argc, char** argv) {
   // simulador <n> [-v]: roda o cenário n (placas recém-ligadas); sem n, mostra quantos são.
   void (*cenarios[])() = {
@@ -1732,7 +1776,7 @@ int main(int argc, char** argv) {
       cenarioCadaCaminhoSozinho, cenarioFacialAtivoNoBoot,
       cenarioLiberadaPorMaisTempo, cenarioLiberadaPorMaisTempoSemPortaria, cenarioComandoIncertoTempoLongo,
       cenarioBotaoNaLiberacaoPropria, cenarioPortariaReiniciaNaLiberacaoLonga, cenarioPortaReiniciaNaLiberacaoLonga,
-      cenarioPortaReiniciaComPortariaSabendo, cenarioComandoIncertoTempoMudou};
+      cenarioPortaReiniciaComPortariaSabendo, cenarioComandoIncertoTempoMudou, cenarioEstadoAtrasadoNaoApagaComando};
   int total = sizeof(cenarios) / sizeof(cenarios[0]);
   if (argc < 2) {
     printf("%d\n", total);

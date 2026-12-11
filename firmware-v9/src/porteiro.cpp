@@ -125,7 +125,6 @@ void tratarEstadoPorta(uint8_t i, const char* dados, unsigned long agora) {
   }
 
   p.noticia.chegou(agora);
-  p.liberacaoIncerta = false;
   p.liberada = liberada;
   p.aberta = aberta;
   p.alarme = alarme;
@@ -137,10 +136,15 @@ void tratarEstadoPorta(uint8_t i, const char* dados, unsigned long agora) {
   // A reserva acaba quando este estado já é o de depois do "abrir": a porta resolveu o pedido ou
   // comando (cmd) ou não o aceita mais (vel, porta.cpp). Daí em diante vale o que ele mostra
   // (liberada, aberta). Um seq abaixo do da reserva quer dizer que a porta reiniciou (sessão nova),
-  // e um comando da sessão antiga não vale nela.
+  // e um comando da sessão antiga não vale nela. Um estado que não prova isso (preso na rede, de
+  // antes do "abrir") não apaga um "abrir" incerto: a reserva volta.
   if (campoSemSinal(dados, "cmd") == p.reservaId || campoSemSinal(dados, "vel") >= p.reservaRef ||
       ultimoSeqDe(p.papel) < p.reservaRef) {
     p.emLiberacao = false;
+    p.liberacaoIncerta = false;
+  } else if (p.liberacaoIncerta) {
+    p.emLiberacao = true;
+    p.liberacaoIncerta = false;
   }
 }
 

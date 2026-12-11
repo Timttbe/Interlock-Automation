@@ -90,6 +90,7 @@ simulador a reinicia (cenários 13, 14 e 20).
 | 56 | O mesmo do lado das portas, sem a portaria: a A reinicia com a B liberada por 60 s e sem rádio, e espera 65 s |
 | 57 | Regra "liberar": a B morreu travada há tempo e a A reinicia; vale o que a portaria sabe e a A abre logo |
 | 58 | Regra "liberar": a A muda para 60 s de abertura e o estado novo se perde; com o "abrir" sem resposta, a portaria segura a B 65 s |
+| 59 | "Abrir" sem resposta e um estado da A de antes dele chega atrasado: a portaria não solta a B (regra "bloquear"); quando a A volta travada, solta |
 
 O ESP-NOW fica ligado em todos os cenários, como no firmware, com fila, atraso e perda próprios (só os
 cenários 11 e 12 desligam os dois caminhos). Um quadro de ESP-NOW acima de 250 bytes conta como falha. A troca
