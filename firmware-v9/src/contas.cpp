@@ -164,9 +164,9 @@ bool salvar() {
 }
 
 // Junta à lista lida as permissões negadas, pelo nome, e diz se o registro é o desta lista (mesma versão).
-// Sem o registro (lista gravada pela 8.0.3), todas podem tudo, como nela. De outra versão (a 8.0.3 mudou a
-// lista, ou a flash falhou entre os dois registros), uma conta que não estiver nele não pode nada; estragado,
-// nenhum usuário pode nada (falha fechada). Fora de passo, a placa se acerta com as outras (iniciarContas).
+// Sem o registro (lista gravada pela 8.0.3), todas podem tudo, como nela. Estragado ou de outra versão (a 8.0.3
+// mudou a lista, ou a flash falhou entre os dois registros, até no meio de dar uma permissão): nenhum usuário
+// pode nada até o admin marcar (falha fechada). Fora de passo, a placa se acerta com as outras (iniciarContas).
 bool lerNegadas(Preferences& p) {
   if (!p.isKey("negadas")) return false;
   static uint8_t bloco[sizeof(ListaNegadas) + TAM_EXTRA_REGISTRO];
@@ -175,9 +175,10 @@ bool lerNegadas(Preferences& p) {
                 abrirRegistro(MAGIC_NEGADAS, VERSAO_NEGADAS, bloco, sizeof(bloco), &neg, sizeof(neg)) &&
                 neg.total <= MAX_CONTAS;
   if (!valido) registrar("Permissões das contas gravadas inválidas: os usuários só veem até o admin mudar uma conta");
+  const bool emPasso = valido && neg.versaoLista == versao;
   for (uint8_t i = 1; i < totalContas; i++) {  // a 0 é o admin, que pode tudo
     uint8_t d = TODAS_PERMISSOES;
-    for (uint8_t k = 0; valido && k < neg.total; k++) {
+    for (uint8_t k = 0; emPasso && k < neg.total; k++) {
       neg.nomes[k][TAM_NOME_MAX] = 0;
       if (strncmp(neg.nomes[k], contas[i].nome, TAM_NOME_MAX + 1) == 0) {  // o nome da lista ainda não tem o 0 garantido
         d = neg.negadas[k] & TODAS_PERMISSOES;
@@ -186,7 +187,7 @@ bool lerNegadas(Preferences& p) {
     }
     contas[i].nivel = (contas[i].nivel & 0x0F) | d << 4;
   }
-  return valido && neg.versaoLista == versao;
+  return emPasso;
 }
 
 // A senha confere com o resumo da conta (o tempo não revela quanto do resumo bate).
@@ -292,7 +293,8 @@ void iniciarContas() {
     // Permissões de outra versão da lista, ou ainda sem elas (atualizou da 8.0.3): a porta pede a cópia da
     // portaria; a portaria grava uma versão nova, e as portas pedem.
     registrar(souPorta() ? "Permissões das contas fora de passo com a lista: pedindo a cópia da portaria"
-                         : "Permissões das contas fora de passo com a lista: versão nova para as portas");
+                         : "Permissões das contas fora de passo com a lista: usuários sem permissões até o admin "
+                           "marcar; versão nova para as portas");
     if (souPorta()) {
       versao = 0;
     } else {
@@ -401,7 +403,7 @@ String definirSenha(const String& nome, const String& senha, const String& quem)
 }
 
 bool restaurarSenhaAdmin() {
-  preencher(contas[0], NOME_ADMIN, static_cast<uint8_t>(Nivel::ADMIN), SENHA_FABRICA);
+  if (!preencher(contas[0], NOME_ADMIN, static_cast<uint8_t>(Nivel::ADMIN), SENHA_FABRICA)) return false;  // sem memória
   // A versão não muda: as portas ficam com a cópia de antes (e a senha de antes do admin) até o
   // primeiro acesso trocar a senha aqui. Na porta, a próxima cópia da portaria volta a valer.
   if (souPorta()) versao = 0;

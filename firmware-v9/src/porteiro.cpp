@@ -142,15 +142,12 @@ void tratarEstadoPorta(uint8_t i, const char* dados, unsigned long agora) {
   // (liberada, aberta). Um seq abaixo do da reserva quer dizer que a porta reiniciou (sessão nova),
   // e um comando da sessão antiga não vale nela. Um estado que não prova isso (preso na rede, de
   // antes do "abrir") não apaga um "abrir" incerto: a reserva volta.
-  // Resolver um pedido liberado depois do comando também encerra o comando: a porta recusa todo "abrir"
-  // baseado em mensagens dela de antes de uma resolução (refMinima, porta.cpp). O contrário não vale: o
-  // pedido dela segue esperando a resposta depois de ela resolver um comando.
+  // Só a prova da própria reserva vale: o "cmd" de um pedido não prova nada do comando (a 8.0.3 não recusa um
+  // comando decidido antes da resolução, e uma cópia atrasada do pedido pode ser liberada depois de ela
+  // desistir dele), nem o de um comando prova algo do pedido (ele segue esperando a resposta).
   const uint32_t cmd = campoSemSinal(dados, "cmd"), vel = campoSemSinal(dados, "vel");
-  const bool pedidoDepoisDoComando =
-      cmd == p.reservas[DO_PEDIDO].id && p.reservas[DO_PEDIDO].em >= p.reservas[DO_COMANDO].em;
-  for (uint8_t t = DO_PEDIDO; t <= DO_COMANDO; t++) {
-    Reserva& r = p.reservas[t];
-    if (cmd == r.id || vel >= r.ref || ultimoSeqDe(p.papel) < r.ref || (t == DO_COMANDO && pedidoDepoisDoComando)) {
+  for (Reserva& r : p.reservas) {
+    if (cmd == r.id || vel >= r.ref || ultimoSeqDe(p.papel) < r.ref) {
       r.ativa = r.incerta = false;
     } else if (r.incerta) {
       r.ativa = true;
@@ -166,7 +163,9 @@ Motivo avaliar(Papel porta, bool conferirPorta, unsigned long agora) {
   Papel outra = outraPorta(porta);
   // Logo depois de ligar, a portaria ainda não sabe se a outra porta está liberada: só decide
   // depois de ouvir dela, ou de passar o tempo de dar uma placa como sem comunicação.
-  if (iniciando() && !visaoDaPorta(outra, agora).comunicando) return Motivo::INICIANDO;
+  // Nos primeiros PRAZO_LIBERACAO_MS, nada: um "abrir" mandado antes de a portaria reiniciar ainda vale numa
+  // porta que não trocou para a sessão nova, e esta portaria não guardou a reserva dele.
+  if (iniciando() && (agora < PRAZO_LIBERACAO_MS || !visaoDaPorta(outra, agora).comunicando)) return Motivo::INICIANDO;
   return decidirAbertura(visaoDaPorta(outra, agora), emLiberacao(portas[idx(outra)]), bypassAtivo(),
                          cfgOperacao.liberarSemComunicacao);
 }

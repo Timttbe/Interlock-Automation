@@ -185,11 +185,17 @@ bool salvarPapel(uint8_t papel) {
   return gravar("placa", MAGIC_PLACA, VERSAO_PLACA, nova);  // cfgPlaca só muda no próximo boot
 }
 
+// Só na flash: vale depois do reinício. Se ela falhar, a placa segue com a rede de agora (a de fábrica, sem a
+// chave do grupo certa e com a senha de fábrica na rede própria, a tiraria do intertravamento).
 bool restaurarRedeDeFabrica() {
+  const ConfigRede rede = cfgRede;
+  const ConfigSegredos seg = segredos;
   redeDeFabrica();
-  bool ok = salvarRede();
   strlcpy(segredos.senhaRedePropria, SENHA_FABRICA, sizeof(segredos.senhaRedePropria));
-  return gravar("segredos", MAGIC_SEGREDOS, VERSAO_SEGREDOS, segredos) && ok;
+  bool ok = salvarRede() && gravar("segredos", MAGIC_SEGREDOS, VERSAO_SEGREDOS, segredos);
+  cfgRede = rede;
+  segredos = seg;
+  return ok;
 }
 
 bool apagarConfiguracao() {

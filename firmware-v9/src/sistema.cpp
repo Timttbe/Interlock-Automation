@@ -192,15 +192,15 @@ void atualizarSistema(unsigned long agora) {
     if (botaoBoot.ativa()) {
       registrar("Botão BOOT apertado: segure 10 s, até o LED piscar rápido, e solte para restaurar a rede");
     } else if (!redeRestaurada && apertadoHa >= RESTAURAR_REDE_MS && apertadoHa <= 3 * RESTAURAR_REDE_MS) {
-      redeRestaurada = true;
       bool ok = restaurarRedeDeFabrica();
       if (restaurarSenhaAdmin() && ok) {
+        redeRestaurada = true;
         registrar("Botão BOOT: rede de fábrica, senha de fábrica do admin e da rede própria restauradas");
         agendarReinicio("rede restaurada pelo botão BOOT");
       } else {
         // Reiniciando, a placa leria de novo o que ficou na flash.
-        registrar("Botão BOOT: ERRO, a flash não gravou. Sem reiniciar: a senha de fábrica do admin vale até a placa "
-                  "reiniciar");
+        registrar("Botão BOOT: ERRO, a flash não gravou (ou faltou memória). Sem reiniciar: tente de novo; a senha "
+                  "de fábrica do admin, se entrou, vale até a placa reiniciar");
       }
     }
   }

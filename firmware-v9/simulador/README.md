@@ -56,7 +56,7 @@ simulador a reinicia (cenários 13, 14 e 20).
 | 22 | "Abrir" da portaria preso na rede: a portaria segura a B até a A mostrar que não o aceita mais, e quando ele chega atrasado a A recusa |
 | 23 | Regra "liberar" com só os estados da A se perdendo: o pedido da A chega, e a portaria segura a B enquanto a A ainda pode aceitar |
 | 24 | Bypass desliga com as duas portas liberadas: a B (fechada) cede na hora; com a A aberta, a B trava e a A termina a passagem |
-| 25 | "Abrir" da portaria preso na rede enquanto a A abre por pedido próprio: chega depois de a portaria soltar a B, e a A recusa |
+| 25 | "Abrir" da portaria preso na rede enquanto a A abre por pedido próprio: a portaria segura a B até o estado da A mostrar que ele venceu; ele chega e a A recusa |
 | 26 | Resposta da portaria perdida: a A desiste, e a portaria registra que ela não abriu o pedido liberado |
 | 27 | Uma placa perde o roteador e depois o roteador sai do ar: estados e comandos seguem pelo ESP-NOW |
 | 28 | Roteador cai durante uma passagem: a outra porta segue travada e o buzzer chega na portaria |
@@ -95,10 +95,11 @@ simulador a reinicia (cenários 13, 14 e 20).
 | 61 | Firmware novo (OTA) com o roteador fora: confirmado com a rede própria no ar (para um OTA de correção) e as outras placas conversando pelo ESP-NOW |
 | 62 | Firmware novo sem roteador e sem as outras placas: não confirma, e em 5 min tenta voltar ao anterior |
 | 63 | Permissões por conta: escolhidas na portaria, copiadas para as portas, mantidas na troca de senha e no reinício; lista sem o campo `p` (portaria 8.0.3) aceita com tudo liberado; `p` com tamanho errado recusa a lista; a lista gravada só tem nível 0 ou 1, como a 8.0.3 espera |
-| 64 | Permissões e a 8.0.3: uma porta atualizada da 8.0.3 depois da mudança pede a cópia da portaria; uma portaria que voltou para a 8.0.3 (que mudou a lista) grava versão nova ao atualizar de novo, e uma conta criada pela 8.0.3 fica sem permissões até o admin marcar |
+| 64 | Permissões e a 8.0.3: uma porta atualizada da 8.0.3 depois da mudança pede a cópia da portaria; uma portaria que voltou para a 8.0.3 (que mudou a lista) grava versão nova ao atualizar de novo, e, fora de passo, nenhum usuário pode nada até o admin marcar |
 | 65 | Pedido da A e botão A da portaria juntos: a A recusa o botão (vê a B aberta), mas a resposta do pedido ainda pode chegar; a portaria segura a B até ela |
 | 66 | Pedido da A resolvido antes do botão A, com o "abrir" preso na rede: o estado com o pedido não encerra a reserva do botão, e a B espera |
 | 67 | Botão BOOT com a flash falhando: registra o erro e não reinicia (a senha de fábrica do admin vale até reiniciar) |
+| 68 | Portaria reinicia com um "abrir" para a A preso na rede: nos primeiros 2 s depois de ligar ela não libera nada (a A pode aceitar o "abrir" antigo antes de trocar para a sessão nova) |
 
 O ESP-NOW fica ligado em todos os cenários, como no firmware, com fila, atraso e perda próprios (só os
 cenários 11 e 12 desligam os dois caminhos). Um quadro de ESP-NOW acima de 250 bytes conta como falha. A troca

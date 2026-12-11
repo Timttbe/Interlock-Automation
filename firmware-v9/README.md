@@ -357,8 +357,8 @@ padrão daquele grupo. Nunca suba a versão das contas sem ler a anterior: lista
 Na 9.0.0 as permissões das contas ficam em `negadas` (o que cada conta não pode, pelo nome, com a versão da
 lista em que foram gravadas); a `lista` segue com nível 0 ou 1, como a 8.0.3 manda às portas. Versões
 diferentes (a 8.0.3 mudou a lista, ou a flash falhou entre as duas gravações): a porta pede a cópia da
-portaria, a portaria grava uma versão nova, e uma conta que não estiver em `negadas` fica sem permissões até o
-admin marcar. Na cópia para as portas elas vão num campo `p` no fim,
+portaria, a portaria grava uma versão nova, e nenhum usuário pode nada até o admin marcar (falha fechada:
+por nome, uma permissão que falhou ao ser dada voltaria depois do reinício). Na cópia para as portas elas vão num campo `p` no fim,
 que a 8.0.3 ignora: durante a atualização, uma porta ainda na 8.0.3 deixa todas as contas fazerem tudo, como
 antes, e uma portaria que volte para a 8.0.3 manda listas sem `p` (as portas 9.0.0 liberam tudo). Mudou a tabela de partições? Suba o MAJOR e anote que é pelo cabo.
 
@@ -545,15 +545,19 @@ Achados de uma revisão da 8.0.3 (Codex, Kiro, simulador), conferidos no código
   A cópia das contas é recusada se outra conta além do admin vier com nível de admin (nenhum firmware manda).
   Permissões e lista de versões diferentes (porta atualizada da 8.0.3 depois de o admin mudar as permissões,
   portaria que voltou para a 8.0.3 e mudou a lista, flash que falhou no meio) se acertam sozinhas: a porta
-  pede a cópia, a portaria grava versão nova; conta sem permissões gravadas não pode nada até o admin marcar.
+  pede a cópia, a portaria grava versão nova, e nenhum usuário pode nada até o admin marcar.
 - Intertravamento (vinha da 8.0.3): a portaria guarda separadas a reserva do pedido da própria porta e a do
   "abrir" do porteiro. Antes, o porteiro apertar o botão A junto com o facial da A punha uma no lugar da outra:
   a A recusar o botão soltava a reserva, e a B podia ser liberada com a resposta do pedido da A ainda a
-  caminho (as duas soltas por uns 30 ms, até a B travar sozinha). Cenários 65 e 66.
+  caminho (as duas soltas por uns 30 ms, até a B travar sozinha). Cada reserva só acaba com a prova dela
+  (cenários 25, 65 e 66): com um "abrir" do porteiro preso na rede, a outra porta espera uns 2 s a mais.
+- A portaria não libera nada nos primeiros 2 s depois de ligar: um "abrir" mandado antes de ela reiniciar ainda
+  vale numa porta que não trocou para a sessão nova, e a portaria nova não sabe dele (cenário 68).
 - Salvar Funcionamento com a flash falhando no meio não deixa mais a regra "sem comunicação" ou os tempos
   novos para depois do reinício (a página tinha dito "nada mudou"): o alarme de porta forçada grava primeiro.
 - Botão BOOT com a flash falhando: o registro diz o erro e a placa não reinicia (antes dizia "restauradas",
-  reiniciava e voltava a senha de antes). A senha de fábrica do admin vale até reiniciar.
+  reiniciava e voltava a senha de antes). A senha de fábrica do admin vale até reiniciar; a rede segue a de
+  agora; dá para tentar de novo.
 - O firmware novo de um OTA também é confirmado com o roteador fora ou caindo: com a rede própria no ar (para
   um OTA de correção) e outra placa conversando pelo ESP-NOW. Antes, só com o Wi-Fi no ar; em 5 min sem Wi-Fi
   ele voltava para o anterior.

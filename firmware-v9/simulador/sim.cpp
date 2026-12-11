@@ -1038,13 +1038,16 @@ void cenarioComandoAntesDaResolucao() {
   calarEstadoDe = PB;  // a A não fica sabendo da B
   calarEstadoPara = PA;
   acionar(PORTARIA, BOTAO_B);
-  confere(liberada(PB), "a portaria solta a B");
+  confere(!liberada(PB), "a portaria segura a B: o \"cmd\" do pedido não prova nada do 'abrir' preso");
   size_t m = marca(PA);
   reterLiberar = false;
   for (auto& p : retidos) emTransito.push_back({agora + 1, PA, p.origemIp, p.destinoIp, p.dados});
   printf("         %zu mensagens LIBERAR soltas %lu ms depois do botão A\n", retidos.size(), 10UL + 150 + 250 + 150);
   rodar(100);
   confere(!retidos.empty() && !liberada(PA) && logTem(PA, "atrasado", m), "o 'abrir' preso chega e a A recusa");
+  rodar(3000);  // o estado da A já mostra (vel) que o 'abrir' venceu
+  acionar(PORTARIA, BOTAO_B);
+  confere(liberada(PB), "depois disso a portaria solta a B");
   confere(maiorSobreposicao == 0, "nunca as duas destravadas juntas");
 }
 
@@ -1980,12 +1983,15 @@ void cenarioPermissoesForaDePasso() {
   rodar(100);
   carregar(PORTARIA, &I_PORTEIRO_R);
   rodar(8000);
-  confere(logTem(PORTARIA, "fora de passo com a lista: versão nova para as portas"), "a portaria atualizada de novo vê");
-  confere(permissoes(PORTARIA, "joao") == (ABRIR | TEMPOS) && permissoes(PORTARIA, "maria") == 0,
-          "joao volta às permissões gravadas; maria, que não está nelas, não pode nada até o admin marcar");
-  confere(permissoes(PA, "joao") == (ABRIR | TEMPOS) && permissoes(PB, "joao") == (ABRIR | TEMPOS) &&
-              permissoes(PA, "maria") == 0 && permissoes(PB, "maria") == 0,
+  confere(logTem(PORTARIA, "fora de passo com a lista: usuários sem permissões"), "a portaria atualizada de novo vê");
+  confere(permissoes(PORTARIA, "joao") == 0 && permissoes(PORTARIA, "maria") == 0 && permissoes(PORTARIA, "admin") == TODAS,
+          "fora de passo, nenhum usuário pode nada até o admin marcar (o admin pode tudo)");
+  confere(permissoes(PA, "joao") == 0 && permissoes(PB, "joao") == 0 && permissoes(PA, "maria") == 0 &&
+              permissoes(PB, "maria") == 0,
           "a versão nova chega às portas: as três placas iguais");
+  definirPermissoes(PORTARIA, "joao", ABRIR | TEMPOS);
+  rodar(5000);
+  confere(permissoes(PB, "joao") == (ABRIR | TEMPOS), "o admin marca de novo, e as portas recebem");
 }
 
 void cenarioPedidoEComandoNaMesmaPorta() {
@@ -2059,6 +2065,29 @@ void cenarioBootComFlashQuebrada() {
   confere(senhaConfere(PORTARIA, "admin", "interlock123"), "a senha de fábrica do admin vale até reiniciar");
 }
 
+void cenarioPortariaReiniciaComAbrirNoCaminho() {
+  titulo("Portaria reinicia com um 'abrir' para a A no caminho: a nova não sabe dele e não pode soltar a B");
+  reiniciarTudo();
+  rodar(3000);
+  reterLiberar = true;
+  acionar(PORTARIA, BOTAO_A);  // o "abrir" fica preso na rede
+  desligar(PORTARIA);
+  rodar(50);
+  carregar(PORTARIA, &I_PORTEIRO_R);
+  rodar(1500);  // a portaria nova já ouviu as duas portas (uma porta pode ainda não ter trocado de sessão)
+  calarEstadoDe = PB;  // a A não fica sabendo da B
+  calarEstadoPara = PA;
+  acionar(PB, FACIAL);
+  rodar(20);
+  bool bLiberada = liberada(PB);
+  reterLiberar = false;
+  for (auto& p : retidos) emTransito.push_back({agora + 1, PA, p.origemIp, p.destinoIp, p.dados});
+  rodar(100);
+  confere(!bLiberada && logTem(PB, "acabou de ligar"),
+          "nos primeiros 2 s a portaria não libera nada: um 'abrir' de antes do reinício ainda podia valer");
+  confere(maiorSobreposicao == 0, "nunca as duas liberadas juntas");
+}
+
 int main(int argc, char** argv) {
   // simulador <n> [-v]: roda o cenário n (placas recém-ligadas); sem n, mostra quantos são.
   void (*cenarios[])() = {
@@ -2081,7 +2110,8 @@ int main(int argc, char** argv) {
       cenarioPortaReiniciaComPortariaSabendo, cenarioComandoIncertoTempoMudou, cenarioEstadoAtrasadoNaoApagaComando,
       cenarioAlarmeForcadaPadrao, cenarioOtaConfirmaPeloEspNow, cenarioOtaSozinhoNaoConfirma,
       cenarioPermissoes, cenarioPermissoesForaDePasso, cenarioPedidoEComandoNaMesmaPorta,
-      cenarioComandoDepoisDoPedidoResolvido, cenarioBootComFlashQuebrada};
+      cenarioComandoDepoisDoPedidoResolvido, cenarioBootComFlashQuebrada,
+      cenarioPortariaReiniciaComAbrirNoCaminho};
   int total = sizeof(cenarios) / sizeof(cenarios[0]);
   if (argc < 2) {
     printf("%d\n", total);
