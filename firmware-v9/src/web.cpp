@@ -95,6 +95,7 @@ void tratarEstado() {
   j.texto("nome", usuario);
   j.logico("admin", admin);
   j.logico("trocarSenha", admin && senhaAdminDeFabrica());
+  permissoesJson(j, "permissoes", permissoesDaConta(usuario.c_str()));
   j.fecharObjeto();
   contasJson(j, admin);
 
@@ -299,7 +300,7 @@ void tratarRedes() {
 
 void tratarReiniciar() {
   String usuario;
-  if (!exigirLogin(&usuario)) return;
+  if (!exigirPermissao(PODE_REINICIAR, &usuario)) return;
   responderOk("A placa vai reiniciar.");
   String motivo = "pedido pela página (" + usuario + ")";
   agendarReinicio(motivo.c_str());

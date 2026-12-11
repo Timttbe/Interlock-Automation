@@ -25,6 +25,8 @@ constexpr uint16_t VERSAO_CONTAS = 1;
 
 struct Conta {
   char nome[TAM_NOME_MAX + 1];
+  // Nível (Nivel) nos 4 bits de baixo e as permissões NEGADAS nos 4 de cima: as contas de antes (0) seguem
+  // podendo tudo, e o registro continua o mesmo da 8.0.3 (voltando o firmware, ela lê a lista igual).
   uint8_t nivel;
   uint8_t sal[TAM_SAL];
   uint8_t resumo[TAM_RESUMO];
@@ -48,6 +50,24 @@ uint32_t versaoDaPortaria = 0;
 bool pediu = false;
 unsigned long ultimoPedido = 0;
 
+Nivel nivelDe(const Conta& c) { return static_cast<Nivel>(c.nivel & 0x0F); }
+uint8_t permissoesDe(const Conta& c) {
+  return nivelDe(c) == Nivel::ADMIN ? TODAS_PERMISSOES : ~(c.nivel >> 4) & TODAS_PERMISSOES;
+}
+uint8_t nivelComPermissoes(Nivel nivel, uint8_t permissoes) {
+  return static_cast<uint8_t>(nivel) | (~permissoes & TODAS_PERMISSOES) << 4;
+}
+
+String textoPermissoes(uint8_t permissoes) {
+  String s;
+  for (uint8_t i = 0; i < NUM_PERMISSOES; i++) {
+    if (!(permissoes & 1 << i)) continue;
+    if (s.length()) s += ", ";
+    s += NOMES_PERMISSOES[i];
+  }
+  return s.length() ? s : String("nenhuma");
+}
+
 // false = sem memória para o PBKDF2 (nada foi calculado).
 bool resumir(const char* senha, const uint8_t* sal, uint8_t* resumo) {
   return mbedtls_pkcs5_pbkdf2_hmac_ext(MBEDTLS_MD_SHA256, reinterpret_cast<const unsigned char*>(senha), strlen(senha),
@@ -55,11 +75,12 @@ bool resumir(const char* senha, const uint8_t* sal, uint8_t* resumo) {
 }
 
 // Monta numa cópia e só troca no fim: sem memória para o resumo, a conta fica como estava.
-bool preencher(Conta& c, const char* nome, Nivel nivel, const char* senha) {
+// 'nivel': o byte inteiro (nível e permissões negadas), como fica na Conta.
+bool preencher(Conta& c, const char* nome, uint8_t nivel, const char* senha) {
   Conta nova;
   memset(&nova, 0, sizeof(nova));
   strlcpy(nova.nome, nome, sizeof(nova.nome));
-  nova.nivel = static_cast<uint8_t>(nivel);
+  nova.nivel = nivel;
   for (size_t i = 0; i < TAM_SAL; i += 4) {
     uint32_t r = esp_random();
     memcpy(nova.sal + i, &r, 4);
@@ -85,7 +106,7 @@ int procurar(const char* nome) {
 
 void deFabrica() {
   totalContas = 1;
-  preencher(contas[0], NOME_ADMIN, Nivel::ADMIN, SENHA_FABRICA);
+  preencher(contas[0], NOME_ADMIN, static_cast<uint8_t>(Nivel::ADMIN), SENHA_FABRICA);
   versao = 0;
 }
 
@@ -100,7 +121,7 @@ void bloquearAdmin() {
   }
   senha[32] = 0;
   totalContas = 1;
-  preencher(contas[0], NOME_ADMIN, Nivel::ADMIN, senha);
+  preencher(contas[0], NOME_ADMIN, static_cast<uint8_t>(Nivel::ADMIN), senha);
   memset(senha, 0, sizeof(senha));
   versao = 0;
 }
@@ -229,7 +250,7 @@ bool conferirSenha(const char* nome, const char* senha, Nivel& nivel) {
     return false;
   }
   if (!senhaDaConta(contas[i], senha)) return false;
-  nivel = static_cast<Nivel>(contas[i].nivel);
+  nivel = nivelDe(contas[i]);
   return true;
 }
 
@@ -244,24 +265,53 @@ uint32_t marcaDaConta(const char* nome) {
 bool contaExiste(const char* nome, Nivel* nivel) {
   int i = procurar(nome);
   if (i < 0) return false;
-  if (nivel) *nivel = static_cast<Nivel>(contas[i].nivel);
+  if (nivel) *nivel = nivelDe(contas[i]);
   return true;
+}
+
+uint8_t permissoesDaConta(const char* nome) {
+  int i = procurar(nome);
+  return i < 0 ? 0 : permissoesDe(contas[i]);
+}
+
+void permissoesJson(JsonEscritor& j, const char* chave, uint8_t permissoes) {
+  j.abrirObjeto(chave);
+  for (uint8_t i = 0; i < NUM_PERMISSOES; i++) j.logico(NOMES_PERMISSOES[i], permissoes & 1 << i);
+  j.fecharObjeto();
 }
 
 bool senhaAdminDeFabrica() { return adminDeFabrica; }
 uint32_t versaoContas() { return versao; }
 
-String criarConta(const String& nome, const String& senha, const String& quem) {
+String criarConta(const String& nome, const String& senha, uint8_t permissoes, const String& quem) {
   String erro = erroNoNome(nome);
   if (erro.isEmpty()) erro = erroNaSenha(senha);
   if (!erro.isEmpty()) return erro;
   if (procurar(nome.c_str()) >= 0) return F("Já existe uma conta com esse nome.");
   if (totalContas >= MAX_CONTAS) return F("Limite de contas atingido: apague uma antes.");
   const ListaContas& anterior = copiaDaLista();
-  if (!preencher(contas[totalContas], nome.c_str(), Nivel::USUARIO, senha.c_str())) return ERRO_MEMORIA;
+  permissoes &= TODAS_PERMISSOES;
+  if (!preencher(contas[totalContas], nome.c_str(), nivelComPermissoes(Nivel::USUARIO, permissoes), senha.c_str())) {
+    return ERRO_MEMORIA;
+  }
   totalContas++;
   if (!mudou(anterior)) return ERRO_FLASH;
-  registrar("Conta criada (%s): %s", quem.c_str(), nome.c_str());
+  registrar("Conta criada (%s): %s, pode: %s", quem.c_str(), nome.c_str(), textoPermissoes(permissoes).c_str());
+  return String();
+}
+
+String definirPermissoes(const String& nome, uint8_t permissoes, const String& quem) {
+  int i = procurar(nome.c_str());
+  if (i < 0) return F("Conta não encontrada.");
+  if (nivelDe(contas[i]) == Nivel::ADMIN) return F("O admin pode tudo: as permissões dele não mudam.");
+  permissoes &= TODAS_PERMISSOES;
+  uint8_t antes = permissoesDe(contas[i]);
+  if (permissoes == antes) return String();
+  const ListaContas& anterior = copiaDaLista();
+  contas[i].nivel = nivelComPermissoes(Nivel::USUARIO, permissoes);
+  if (!mudou(anterior)) return ERRO_FLASH;
+  registrar("Permissões de %s (%s): %s → %s", nome.c_str(), quem.c_str(), textoPermissoes(antes).c_str(),
+            textoPermissoes(permissoes).c_str());
   return String();
 }
 
@@ -283,14 +333,14 @@ String definirSenha(const String& nome, const String& senha, const String& quem)
   int i = procurar(nome.c_str());
   if (i < 0) return F("Conta não encontrada.");
   const ListaContas& anterior = copiaDaLista();
-  if (!preencher(contas[i], contas[i].nome, static_cast<Nivel>(contas[i].nivel), senha.c_str())) return ERRO_MEMORIA;
+  if (!preencher(contas[i], contas[i].nome, contas[i].nivel, senha.c_str())) return ERRO_MEMORIA;
   if (!mudou(anterior)) return ERRO_FLASH;
   registrar("Senha trocada (%s): %s", quem.c_str(), nome.c_str());
   return String();
 }
 
 void restaurarSenhaAdmin() {
-  preencher(contas[0], NOME_ADMIN, Nivel::ADMIN, SENHA_FABRICA);
+  preencher(contas[0], NOME_ADMIN, static_cast<uint8_t>(Nivel::ADMIN), SENHA_FABRICA);
   // A versão não muda: as portas ficam com a cópia de antes (e a senha de antes do admin) até o
   // primeiro acesso trocar a senha aqui. Na porta, a próxima cópia da portaria volta a valer.
   if (souPorta()) versao = 0;
@@ -319,7 +369,8 @@ void contasJson(JsonEscritor& j, bool admin) {
     for (uint8_t i = 0; i < totalContas; i++) {
       j.abrirObjeto();
       j.texto("nome", contas[i].nome);
-      j.logico("admin", contas[i].nivel == static_cast<uint8_t>(Nivel::ADMIN));
+      j.logico("admin", nivelDe(contas[i]) == Nivel::ADMIN);
+      permissoesJson(j, "permissoes", permissoesDe(contas[i]));
       j.fecharObjeto();
     }
     j.fecharLista();
@@ -327,11 +378,13 @@ void contasJson(JsonEscritor& j, bool admin) {
   j.fecharObjeto();
 }
 
-// "v=<versão>;n=<quantas>;c=<nome>:<nível>:<sal e resumo cifrados, hexa>,..."
+// "v=<versão>;n=<quantas>;c=<nome>:<nível>:<sal e resumo cifrados, hexa>,...;p=<permissões negadas>"
+// O "p" (desde a 9.0.0) tem um dígito hexa por conta. Fica no fim e o nível vai sem as permissões: uma porta
+// na 8.0.3 lê o "c" até o ";" e aceita a lista (sem as permissões, como antes).
 String contasParaMensagem() {
   static const char HEXA[] = "0123456789abcdef";
   String s;
-  s.reserve(40 + totalContas * (TAM_NOME_MAX + 4 + TAM_SEGREDO * 2));
+  s.reserve(40 + totalContas * (TAM_NOME_MAX + 5 + TAM_SEGREDO * 2));
   char cabecalho[32];
   snprintf(cabecalho, sizeof(cabecalho), "v=%08x;n=%u;c=", static_cast<unsigned>(versao), totalContas);
   s += cabecalho;
@@ -343,13 +396,15 @@ String contasParaMensagem() {
     if (i) s += ',';
     s += contas[i].nome;
     s += ':';
-    s += static_cast<char>('0' + contas[i].nivel);
+    s += static_cast<char>('0' + static_cast<uint8_t>(nivelDe(contas[i])));
     s += ':';
     for (uint8_t b : segredo) {
       s += HEXA[b >> 4];
       s += HEXA[b & 0x0F];
     }
   }
+  s += ";p=";
+  for (uint8_t i = 0; i < totalContas; i++) s += HEXA[contas[i].nivel >> 4];
   return s;
 }
 
@@ -401,6 +456,17 @@ bool contasDaMensagem(const char* dados) {
   }
   if (lidas != quantas || strcmp(nova[0].nome, NOME_ADMIN) != 0 || nova[0].nivel != static_cast<uint8_t>(Nivel::ADMIN)) {
     return false;
+  }
+  // Permissões negadas, um dígito por conta (o admin pode tudo: 0). Sem o campo (portaria na 8.0.3), todas
+  // as contas podem tudo, como antes.
+  char negadas[MAX_CONTAS + 2];
+  if (campoTexto(dados, "p", negadas, sizeof(negadas))) {
+    if (strlen(negadas) != lidas) return false;
+    for (uint8_t i = 0; i < lidas; i++) {
+      int d = valorHexa(negadas[i]);
+      if (d < 0 || (i == 0 && d != 0)) return false;
+      nova[i].nivel |= d << 4;
+    }
   }
   // Admin na senha de fábrica: qualquer um na rede faria o primeiro acesso desta porta. Fica a
   // cópia de antes (a portaria nem oferece uma lista assim; ver porteiro.cpp).

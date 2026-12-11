@@ -16,7 +16,7 @@ namespace {
 
 void tratarAbrir() {
   String usuario;
-  if (!exigirLogin(&usuario)) return;
+  if (!exigirPermissao(PODE_ABRIR, &usuario)) return;
   unsigned long agora = millis();
   if (estadoPorta(agora).pedidoPendente) return responderOk("Já tem um pedido esperando a resposta da portaria");
   registrar("%s pediu pela página para abrir a porta", usuario.c_str());
@@ -30,7 +30,7 @@ void tratarAbrir() {
 
 void tratarOperacao() {
   String usuario;
-  if (!exigirLogin(&usuario)) return;
+  if (!exigirPermissao(PODE_TEMPOS, &usuario)) return;
   long abertura = servidor.arg("tempoAbertura").toInt();
   long alarme = servidor.arg("tempoAlarme").toInt();
   long forcada = servidor.arg("alarmeForcada").toInt();

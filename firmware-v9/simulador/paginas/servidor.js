@@ -76,7 +76,12 @@ const portaria = {chave: false, chaveEm: Date.now(), contChave: 0, bypass: false
 const bypass = () => portaria.bypass;
 
 // As contas da portaria, que as portas copiam (aqui, as 3 placas usam a mesma lista).
-const contas = {admin: {senha: 'teste123', admin: true}, joao: {senha: '123456', admin: false}};
+// Permissões de uma conta de usuário, como em contas.h (o admin pode tudo).
+const PERMISSOES = ['abrir', 'bypass', 'tempos', 'reiniciar'];
+const todas = () => Object.fromEntries(PERMISSOES.map(k => [k, true]));
+const textoPermissoes = p => PERMISSOES.filter(k => p[k]).join(', ') || 'nenhuma';
+const permissoesDoPedido = a => Object.fromEntries(PERMISSOES.map(k => [k, a.get(k) === '1']));
+const contas = {admin: {senha: 'teste123', admin: true}, joao: {senha: '123456', admin: false, permissoes: todas()}};
 const contasDa = placa => (placa === nova ? nova.contas : contas);
 const sessoes = {};  // token -> {nome, placa}
 function contaDoPedido(req, placa) {
@@ -85,7 +90,8 @@ function contaDoPedido(req, placa) {
   const lista = contasDa(placa);
   if (!s || s.placa !== placa || !lista[s.nome]) return null;
   const admin = lista[s.nome].admin;
-  return {nome: s.nome, admin, trocarSenha: admin && lista[s.nome].senha === SENHA_FABRICA};
+  return {nome: s.nome, admin, trocarSenha: admin && lista[s.nome].senha === SENHA_FABRICA,
+          permissoes: admin ? todas() : {...lista[s.nome].permissoes}};
 }
 
 // Logo: os mesmos PNG embutidos no firmware (src/logo.h)
@@ -201,12 +207,12 @@ const entrada = (nome, pino, ativa, textoAtiva, textoInativa, desde, cont) =>
 const saida = (nome, pino, ativa, textoAtiva, textoInativa) => ({nome, pino, ativa, textoAtiva, textoInativa});
 
 function comum(placa, conta) {
-  const lista = Object.entries(contasDa(placa)).map(([n, c]) => ({nome: n, admin: c.admin}));
+  const lista = Object.entries(contasDa(placa)).map(([n, c]) => ({nome: n, admin: c.admin, permissoes: c.admin ? todas() : c.permissoes}));
   const ligada = k => !portas[k] || portas[k].comunicando;
   const definida = placa !== nova;
   const conectado = !!placa.cfgRede.ssid && definida;
   return {
-    conta: {nome: conta.nome, admin: conta.admin, trocarSenha: conta.trocarSenha},
+    conta: {nome: conta.nome, admin: conta.admin, trocarSenha: conta.trocarSenha, permissoes: conta.permissoes},
     contas: placa.papel === 'PORTA_A' || placa.papel === 'PORTA_B'
       ? {daPortaria: true, total: lista.length, max: 10, atualizada: true, portariaConhecida: true, ...(conta.admin ? {lista} : {})}
       : {daPortaria: false, total: lista.length, max: 10, ...(conta.admin ? {lista} : {})},
@@ -408,9 +414,12 @@ function servir(qual, pagina, json) {
     if (conta && conta.trocarSenha && url.startsWith('/api/') && !['/api/estado', '/api/minha-senha'].includes(url)) {
       return enviar(403, {ok: false, erro: 'Troque a senha de fábrica antes de usar a página.'});
     }
-    const soAdmin = ['/api/rede', '/api/redes', '/api/atualizar', '/api/contas/criar', '/api/contas/apagar', '/api/contas/senha',
+    const soAdmin = ['/api/rede', '/api/redes', '/api/atualizar', '/api/contas/criar', '/api/contas/apagar', '/api/contas/senha', '/api/contas/permissoes',
                      '/api/rede-propria', '/api/papel', '/api/chave', '/api/registro/limpar', '/api/fabrica', '/api/modo-seguro/sair'];
     if (soAdmin.includes(url) && !conta.admin) return enviar(403, {ok: false, erro: 'Só o admin pode fazer isso.'});
+    // Como exigirPermissao (acesso.cpp): o tempo da porta é "tempos"; a regra da portaria é do admin (abaixo).
+    const precisa = {'/api/abrir': 'abrir', '/api/bypass': 'bypass', '/api/reiniciar': 'reiniciar', '/api/operacao': L ? 'tempos' : null}[url];
+    if (precisa && !conta.permissoes[precisa]) return enviar(403, {ok: false, erro: 'Sua conta não tem permissão para isso. Peça ao admin.'});
     if (url === '/api/estado') {
       enviar(200, json(conta));
     } else if (url === '/api/registro') {
@@ -475,9 +484,17 @@ function servir(qual, pagina, json) {
       if (contas[nome]) return enviar(400, {ok: false, erro: 'Já existe uma conta com esse nome.'});
       const erroSenha = erroNaSenha(a.get('senha') || '');
       if (erroSenha) return enviar(400, {ok: false, erro: erroSenha});
-      contas[nome] = {senha: a.get('senha'), admin: false};
-      reg('Conta criada: ' + nome);
+      contas[nome] = {senha: a.get('senha'), admin: false, permissoes: permissoesDoPedido(a)};
+      reg(`Conta criada (${conta.nome}): ${nome}, pode: ${textoPermissoes(contas[nome].permissoes)}`);
       enviar(200, {ok: true, msg: `Conta "${nome}" criada.`});
+    } else if (url === '/api/contas/permissoes' && qual === 'portaria') {
+      const a = await corpo(req), c = contas[a.get('nome')];
+      if (!c) return enviar(400, {ok: false, erro: 'Conta não encontrada.'});
+      if (c.admin) return enviar(400, {ok: false, erro: 'O admin pode tudo: as permissões dele não mudam.'});
+      const novas = permissoesDoPedido(a), antes = textoPermissoes(c.permissoes), depois = textoPermissoes(novas);
+      if (antes !== depois) reg(`Permissões de ${a.get('nome')} (${conta.nome}): ${antes} → ${depois}`);
+      c.permissoes = novas;
+      enviar(200, {ok: true, msg: `Permissões de "${a.get('nome')}" salvas.`});
     } else if (url === '/api/contas/apagar' && qual === 'portaria') {
       const a = await corpo(req);
       if (!contas[a.get('nome')]) return enviar(400, {ok: false, erro: 'Conta não encontrada.'});

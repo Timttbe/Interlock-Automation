@@ -94,6 +94,7 @@ simulador a reinicia (cenários 13, 14 e 20).
 | 60 | Atualização da 8.0.3: o registro de funcionamento dela é lido (abertura de 20 s fica); com o alarme de porta forçada no padrão (0), a porta forçada só dá alarme no tempo de alarme |
 | 61 | Firmware novo (OTA) com o roteador fora: confirmado em 60 s conversando com as outras placas pelo ESP-NOW |
 | 62 | Firmware novo sem roteador e sem as outras placas: não confirma, e em 5 min tenta voltar ao anterior |
+| 63 | Permissões por conta: escolhidas na portaria, copiadas para as portas, mantidas na troca de senha e no reinício; lista sem o campo `p` (portaria 8.0.3) aceita com tudo liberado; `p` com tamanho errado recusa a lista |
 
 O ESP-NOW fica ligado em todos os cenários, como no firmware, com fila, atraso e perda próprios (só os
 cenários 11 e 12 desligam os dois caminhos). Um quadro de ESP-NOW acima de 250 bytes conta como falha. A troca

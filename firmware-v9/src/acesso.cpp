@@ -294,6 +294,17 @@ bool exigirAdmin(String* nome) {
   return true;
 }
 
+bool exigirPermissao(uint8_t permissao, String* nome) {
+  String n;
+  if (!exigirLogin(&n)) return false;
+  if (!(permissoesDaConta(n.c_str()) & permissao)) {
+    responderErro("Sua conta não tem permissão para isso. Peça ao admin.", 403);
+    return false;
+  }
+  if (nome) *nome = n;
+  return true;
+}
+
 bool adminNoPedido() {
   Sessao* s = sessaoDoPedido();
   Nivel nivel;

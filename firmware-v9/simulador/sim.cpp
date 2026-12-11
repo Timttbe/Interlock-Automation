@@ -27,6 +27,10 @@ typedef bool (*FnApagarConta)(const char*);
 typedef bool (*FnDefinirSenha)(const char*, const char*);
 typedef bool (*FnConferirSenha)(const char*, const char*);
 typedef uint32_t (*FnVersaoContas)();
+typedef bool (*FnDefinirPermissoes)(const char*, int);
+typedef int (*FnPermissoes)(const char*);
+typedef void (*FnMensagemContas)(char*, int);
+typedef bool (*FnReceberContas)(const char*);
 
 // Instâncias do firmware (dev_*.cpp). As "_r" são cópias novas para simular um reinício.
 #define INSTANCIA_EXTERNA(n)                       \
@@ -42,7 +46,11 @@ typedef uint32_t (*FnVersaoContas)();
   void n##_bypassPagina(int);                      \
   void n##_tempoAbertura(int);                     \
   void n##_alarmeForcada(int);                     \
-  void n##_gravarOperacaoV1(int);
+  void n##_gravarOperacaoV1(int);                  \
+  bool n##_definirPermissoes(const char*, int);    \
+  int n##_permissoes(const char*);                 \
+  void n##_mensagemContas(char*, int);             \
+  bool n##_receberContas(const char*);
 INSTANCIA_EXTERNA(porteiro)
 INSTANCIA_EXTERNA(porteiro_r)
 INSTANCIA_EXTERNA(porta_a)
@@ -61,12 +69,16 @@ struct Instancia {
   FnRegra tempoAbertura;
   FnRegra alarmeForcada;
   FnRegra gravarOperacaoV1;
+  FnDefinirPermissoes definirPermissoes;
+  FnPermissoes permissoes;
+  FnMensagemContas mensagemContas;
+  FnReceberContas receberContas;
   bool usada;
 };
 #define INSTANCIA(n)                                                                                         \
   {n##_setup, n##_loop, n##_regra, n##_criarConta, n##_apagarConta, n##_definirSenha, n##_conferirSenha, \
    n##_versaoContas, n##_restaurarAdmin, n##_bypassPagina, n##_tempoAbertura, n##_alarmeForcada,         \
-   n##_gravarOperacaoV1, false}
+   n##_gravarOperacaoV1, n##_definirPermissoes, n##_permissoes, n##_mensagemContas, n##_receberContas, false}
 Instancia I_PORTEIRO = INSTANCIA(porteiro);
 Instancia I_PORTEIRO_R = INSTANCIA(porteiro_r);
 Instancia I_PORTA_A = INSTANCIA(porta_a);
@@ -350,6 +362,14 @@ bool senhaConfere(int d, const char* nome, const char* senha) {
 uint32_t versaoContas(int d) {
   atual = d;
   return placas[d].inst->versaoContas();
+}
+bool definirPermissoes(int d, const char* nome, int permissoes) {
+  atual = d;
+  return placas[d].inst->definirPermissoes(nome, permissoes);
+}
+int permissoes(int d, const char* nome) {
+  atual = d;
+  return placas[d].inst->permissoes(nome);
 }
 void restaurarAdmin(int d) {
   atual = d;
@@ -1834,6 +1854,56 @@ void cenarioOtaSozinhoNaoConfirma() {
   confere(logTem(PA, "não confirmou") && !logTem(PA, "confirmado:"), "5 min: tenta voltar ao firmware anterior");
 }
 
+void cenarioPermissoes() {
+  titulo("Permissões por conta: escolhidas na portaria, copiadas para as portas, guardadas na flash");
+  const int ABRIR = 1, BYPASS = 2, TEMPOS = 4, REINICIAR = 8, TODAS = 15;
+  reiniciarTudo();
+  definirSenha(PORTARIA, "admin", "Nova#123");
+  criarConta(PORTARIA, "joao", "123456");  // como as contas de antes: pode tudo
+  rodar(3000);
+  confere(permissoes(PA, "joao") == TODAS && permissoes(PB, "joao") == TODAS, "conta nova com tudo marcado: pode tudo nas portas");
+  size_t m = marca(PORTARIA);
+  confere(definirPermissoes(PORTARIA, "joao", ABRIR | TEMPOS), "o admin deixa joao só abrir e mudar os tempos");
+  confere(logTem(PORTARIA, "Permissões de joao (simulador): abrir, bypass, tempos, reiniciar → abrir, tempos", m),
+          "a portaria registra a mudança");
+  rodar(3000);
+  confere(permissoes(PORTARIA, "joao") == (ABRIR | TEMPOS) && permissoes(PA, "joao") == (ABRIR | TEMPOS) &&
+              permissoes(PB, "joao") == (ABRIR | TEMPOS),
+          "as portas recebem as permissões novas");
+  confere(!definirPermissoes(PORTARIA, "admin", 0) && permissoes(PA, "admin") == TODAS, "o admin segue podendo tudo");
+  confere(permissoes(PA, "ninguem") == 0, "conta que não existe não pode nada");
+  definirSenha(PORTARIA, "joao", "654321");
+  rodar(3000);
+  confere(senhaConfere(PA, "joao", "654321") && permissoes(PA, "joao") == (ABRIR | TEMPOS),
+          "trocar a senha não muda as permissões");
+  definirPermissoes(PORTARIA, "joao", 0);
+  rodar(3000);
+  confere(permissoes(PB, "joao") == 0 && senhaConfere(PB, "joao", "654321"), "sem nenhuma permissão: só entra e vê");
+  definirPermissoes(PORTARIA, "joao", BYPASS | REINICIAR);
+  rodar(5000);  // a porta pede a lista no máximo a cada 3 s
+  confere(permissoes(PA, "joao") == (BYPASS | REINICIAR), "a A recebeu bypass e reiniciar");
+  desligar(PA);
+  rodar(100);
+  carregar(PA, &I_PORTA_A_R);
+  rodar(500);
+  confere(permissoes(PA, "joao") == (BYPASS | REINICIAR), "a porta A reinicia e lê da flash as permissões");
+
+  // Uma portaria na 8.0.3 manda a lista sem o campo "p": a porta aceita, e todos podem tudo, como antes.
+  char msg[2000];
+  atual = PORTARIA;
+  placas[PORTARIA].inst->mensagemContas(msg, sizeof(msg));
+  char* p = strstr(msg, ";p=");
+  confere(p && strcmp(p, ";p=05") == 0, "a cópia leva as negadas, um dígito por conta: admin 0, joao 5 (abrir e tempos)");
+  *p = 0;
+  atual = PB;
+  confere(placas[PB].inst->receberContas(msg) && permissoes(PB, "joao") == TODAS, "lista sem \"p\": aceita, e joao pode tudo");
+  atual = PORTARIA;
+  placas[PORTARIA].inst->mensagemContas(msg, sizeof(msg));
+  strcat(msg, "0");  // um dígito a mais
+  atual = PB;
+  confere(!placas[PB].inst->receberContas(msg), "\"p\" com um dígito a mais: lista recusada");
+}
+
 int main(int argc, char** argv) {
   // simulador <n> [-v]: roda o cenário n (placas recém-ligadas); sem n, mostra quantos são.
   void (*cenarios[])() = {
@@ -1854,7 +1924,8 @@ int main(int argc, char** argv) {
       cenarioLiberadaPorMaisTempo, cenarioLiberadaPorMaisTempoSemPortaria, cenarioComandoIncertoTempoLongo,
       cenarioBotaoNaLiberacaoPropria, cenarioPortariaReiniciaNaLiberacaoLonga, cenarioPortaReiniciaNaLiberacaoLonga,
       cenarioPortaReiniciaComPortariaSabendo, cenarioComandoIncertoTempoMudou, cenarioEstadoAtrasadoNaoApagaComando,
-      cenarioAlarmeForcadaPadrao, cenarioOtaConfirmaPeloEspNow, cenarioOtaSozinhoNaoConfirma};
+      cenarioAlarmeForcadaPadrao, cenarioOtaConfirmaPeloEspNow, cenarioOtaSozinhoNaoConfirma,
+      cenarioPermissoes};
   int total = sizeof(cenarios) / sizeof(cenarios[0]);
   if (argc < 2) {
     printf("%d\n", total);

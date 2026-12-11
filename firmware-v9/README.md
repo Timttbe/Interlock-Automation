@@ -86,8 +86,11 @@ Em cada uma das 3 placas:
    3. **Papel da placa** (em Sistema), por último: Portaria, Porta A ou Porta B. A placa reinicia já com a
       página do papel, e a rede própria passa a se chamar `Interlock-Portaria`, `Interlock-PortaA` ou
       `Interlock-PortaB`.
-5. Crie as contas na página da portaria. As portas recebem a lista sozinhas, e a partir daí as senhas das
-   portas são as da portaria.
+5. Crie as contas na página da portaria, marcando o que cada uma pode: abrir as portas pela página, ligar e
+   desligar o bypass, mudar os tempos das portas e reiniciar as placas (dá para mudar depois na lista). Toda
+   conta vê o painel e o registro e troca a própria senha; rede, regra "sem comunicação", firmware e contas são
+   só do admin. As portas recebem a lista sozinhas, com as permissões, e a partir daí as senhas das portas são
+   as da portaria.
 
 Sem papel ou sem chave, a placa não conversa com as outras.
 
@@ -169,7 +172,7 @@ registro estragado, texto comprido, falha da flash, gravação que falha no meio
 Precisa de gcc e g++ no PATH (MSYS2/MinGW). O ambiente liga tudo estático (`scripts/testes_pc.py`) para
 não depender das DLLs do compilador.
 
-O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 63 cenários, e serve as
+O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 64 cenários, e serve as
 páginas para ver sem placa nenhuma.
 
 Antes de gravar nas placas: compile os dois ambientes, rode os testes, rode o simulador com os dois perfis
@@ -347,8 +350,12 @@ vez), e só entre versões que a tabela diz que convivem. As mensagens mudaram d
 pede subir o `ITL1` das mensagens.
 
 Mudou o formato de um registro gravado? Suba a versão dele (`VERSAO_*` em `configuracao.cpp` e
-`contas.cpp`) e anote aqui. Ainda não há placas da v8 em campo, então não há migração: a placa volta ao
-padrão daquele grupo. Mudou a tabela de partições? Suba o MAJOR e anote que é pelo cabo.
+`contas.cpp`) e anote aqui. Com a 8.0.3 em campo, leia também o registro da versão anterior (como o de
+funcionamento na 9.0.0: versão 1 lida, versão 2 gravada só quando alguém salvar), ou a placa volta ao padrão
+daquele grupo. Nunca suba a versão das contas sem ler a anterior: lista inválida bloqueia o admin.
+Na 9.0.0 as permissões das contas ficam nos 4 bits de cima do nível (as negadas), sem mudar o registro: a
+8.0.3 lê a mesma lista. Na cópia para as portas elas vão num campo `p` no fim, que a 8.0.3 ignora: durante a
+atualização, uma porta ainda na 8.0.3 deixa todas as contas fazerem tudo, como antes. Mudou a tabela de partições? Suba o MAJOR e anote que é pelo cabo.
 
 ## Changelog
 
@@ -524,6 +531,10 @@ Achados de uma revisão da 8.0.3 (Codex, Kiro, simulador), conferidos no código
   confirmação ao mudar a regra para "liberar"; o formulário de funcionamento acompanha uma mudança feita em
   outra sessão; "Minha senha" pede a senha nova duas vezes; o bloco do buzzer diz "sem notícia da Porta X"
   quando uma porta some; textos de confirmação do reinício e da rede.
+- Permissões por conta: ao criar uma conta (e depois, na lista), o admin marca o que ela pode fazer na página:
+  abrir as portas, ligar e desligar o bypass, mudar os tempos das portas e reiniciar as placas. As portas
+  recebem com a cópia das contas e recusam o pedido sem a permissão ("Sua conta não tem permissão"); a página
+  esconde os botões. As contas que já existiam seguem podendo tudo. A troca vai para o registro.
 - O firmware novo de um OTA também é confirmado conversando com outra placa pelo ESP-NOW, com o roteador fora
   ou caindo (antes, só com o Wi-Fi no ar; em 5 min sem Wi-Fi ele voltava para o anterior).
 - O registro diz por que o Wi-Fi caiu (motivo do driver e sinal), quantas quedas houve desde que a placa ligou

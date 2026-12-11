@@ -4,15 +4,15 @@
 static const char CORPO_PORTEIRO[] = R"HTML(
 <section data-pagina="painel">
 <div class="cabeca"><div><h1>Painel</h1><p id="subPainel">Portaria</p></div>
-<div class="acoes"><button class="sec" id="btnBypass">Ligar bypass pela página</button></div></div>
+<div class="acoes"><button class="sec so-bypass" id="btnBypass">Ligar bypass pela página</button></div></div>
 <div class="blocos" id="blocos"></div>
 <div class="grade">
 <div class="card"><h3>Porta A</h3>
 <div id="estA" class="estado n-mudo">...</div><div id="detA"></div>
-<button class="abrir" data-porta="A">Abrir Porta A</button><div class="res" id="resA"></div></div>
+<button class="abrir so-abrir" data-porta="A">Abrir Porta A</button><div class="res" id="resA"></div></div>
 <div class="card"><h3>Porta B</h3>
 <div id="estB" class="estado n-mudo">...</div><div id="detB"></div>
-<button class="abrir" data-porta="B">Abrir Porta B</button><div class="res" id="resB"></div></div>
+<button class="abrir so-abrir" data-porta="B">Abrir Porta B</button><div class="res" id="resB"></div></div>
 </div>
 <h2>Bypass e entradas</h2>
 <div class="grade topo">
@@ -43,9 +43,10 @@ static const char CORPO_PORTEIRO[] = R"HTML(
 <form id="formNovaConta" autocomplete="off">
 <label>Nome da conta nova<input name="nome" maxlength="20" required autocapitalize="none" spellcheck="false" placeholder="ex.: joao"></label>
 <label>Senha<input name="senha" type="password" minlength="6" maxlength="63" required autocomplete="new-password"></label>
+<label>Pode</label><div class="permissoes" id="permNova"></div>
 <button>Criar conta</button>
 </form>
-<div class="dica">As contas valem nas 3 placas: as portas recebem uma cópia sozinhas. Usuário pode tudo, menos mudar a rede, a regra para quando falta comunicação, gravar firmware e mexer nas contas.</div>
+<div class="dica">As contas valem nas 3 placas: as portas recebem uma cópia sozinhas, com as permissões. Toda conta vê o painel e o registro e troca a própria senha; o resto é o que estiver marcado. Rede, regra para quando falta comunicação, firmware e contas são só do admin.</div>
 </div>
 <form class="card" id="formMinhaSenha" autocomplete="off"><h3>Minha senha</h3>
 <label>Senha atual<input name="atual" type="password" required autocomplete="current-password"></label>
@@ -77,13 +78,20 @@ function desenhar(e){
       linha('Funcionando',esc(MODOS[p.modo]||p.modo))+permissao;
     mostrarResultado($('#res'+L),p.resultado)});
   $('#bypassInfo').innerHTML=linha('Chave',pt.chave?pill('ligada','aviso'):'desligada')+linha('Bypass',pt.bypass?pill(pt.pelaChave?'ligado pela chave':'ligado pela página','aviso'):'desligado');
-  const b=$('#btnBypass');b.textContent=pt.bypass?'Desligar bypass pela página':'Ligar bypass pela página';b.className=pt.bypass?'':'sec';
+  const b=$('#btnBypass');b.textContent=pt.bypass?'Desligar bypass pela página':'Ligar bypass pela página';b.classList.toggle('sec',!pt.bypass);
   $('#entradas').innerHTML=listaES(pt.entradas)+listaES(pt.saidas);
   const op=$('#formOp').semComunicacao;op.disabled=!e.conta.admin;  // os outros só veem a regra
   const regra=pt.cfg.liberarSemComunicacao?'1':'0';
   if(!opPreenchido||op.disabled||(!opSujo&&regra!==opVisto)){op.value=regra;opPreenchido=true}
   opVisto=regra;  // mesmo com o formulário mexido: o aviso de "liberar" compara com o valor atual da placa
   desenharContas(e.contas)}
+
+// Permissões de uma conta de usuário (contas.h): caixas com o nome do campo que vai no pedido.
+const PERMISSOES={abrir:'abrir as portas pela página',bypass:'ligar e desligar o bypass',tempos:'mudar os tempos das portas',reiniciar:'reiniciar as placas'};
+function caixasPermissoes(p,conta){
+  return Object.keys(PERMISSOES).map(k=>'<label class="check"><input type="checkbox" name="'+k+'" value="1"'+(p[k]?' checked':'')+
+    (conta?' data-conta="'+esc(conta)+'"':'')+'> '+PERMISSOES[k]+'</label>').join('')}
+$('#permNova').innerHTML=caixasPermissoes({abrir:1,bypass:1,tempos:1,reiniciar:1});
 
 // A lista só é redesenhada quando muda (os botões dela continuam funcionando entre uma consulta e outra).
 let contasDesenhadas='';
@@ -95,7 +103,8 @@ function desenharContas(c){
   $('#listaContas').innerHTML=c.lista.map(x=>linha(x.nome,
     (x.admin?pill('admin','aviso'):pill('usuário'))+
     ' <button type="button" class="sec pequeno" data-senha="'+esc(x.nome)+'">Nova senha</button>'+
-    (x.admin?'':' <button type="button" class="perigo pequeno" data-apagar="'+esc(x.nome)+'">Apagar</button>'))).join('')+
+    (x.admin?'':' <button type="button" class="perigo pequeno" data-apagar="'+esc(x.nome)+'">Apagar</button>'))+
+    (x.admin?'':'<div class="permissoes">'+caixasPermissoes(x.permissoes,x.nome)+'</div>')).join('')+
     '<div class="dica">'+c.total+' de '+c.max+' contas</div>'}
 $('#listaContas').onclick=ev=>{
   const b=ev.target.closest('button');if(!b)return;
@@ -106,9 +115,15 @@ $('#listaContas').onclick=ev=>{
     const nome=b.dataset.senha,senha=prompt('Nova senha para "'+nome+'" (de 6 a 63 caracteres):');
     if(senha)acao('/api/contas/senha',{nome,senha});
   }};
+// Mudar uma caixa salva na hora as 4 permissões daquela conta.
+$('#listaContas').onchange=ev=>{
+  const c=ev.target.dataset.conta;if(!c)return;
+  const dados={nome:c};
+  $('#listaContas').querySelectorAll('input[data-conta]').forEach(i=>{if(i.dataset.conta===c)dados[i.name]=i.checked?'1':'0'});
+  acao('/api/contas/permissoes',dados)};
 $('#formNovaConta').onsubmit=async ev=>{
   ev.preventDefault();
-  if(await acao('/api/contas/criar',new FormData(ev.target)))ev.target.reset()};
+  if(await acao('/api/contas/criar',new FormData(ev.target)))ev.target.reset()};  // reset volta as caixas a marcadas
 $('#formMinhaSenha').onsubmit=async ev=>{
   ev.preventDefault();
   const f=ev.target;

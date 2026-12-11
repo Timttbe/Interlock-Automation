@@ -9,7 +9,7 @@ static const char CORPO_PORTA[] = R"HTML(
 <div class="card"><h3 id="nomePorta">Porta</h3>
 <div id="estado" class="estado n-mudo">...</div>
 <div id="detalhes"></div>
-<button class="abrir" id="btnAbrir">Abrir</button>
+<button class="abrir so-abrir" id="btnAbrir">Abrir</button>
 <div class="res" id="resultado"></div>
 </div>
 <div class="card"><h3>Comunicação</h3><div id="comunicacao"></div></div>
@@ -25,8 +25,9 @@ static const char CORPO_PORTA[] = R"HTML(
 <label>Buzzer na portaria com a porta aberta há mais de (segundos)<input name="tempoAlarme" type="number" min="5" max="3600" required></label>
 <label>Porta aberta sem liberação (forçada): buzzer em (segundos, 0 = desligado)<input name="alarmeForcada" type="number" min="0" max="3600" required></label>
 <div class="dica">Com 0, a porta forçada dá o alarme no tempo de cima, como uma porta esquecida aberta. Com um valor menor, ela avisa antes. Abrir logo depois de travar (fim da passagem) não conta como forçada.</div>
+<div class="dica so-sem-tempos">Sua conta não muda os tempos: peça ao admin.</div>
 <div class="dica">A regra para quando falta comunicação é definida na página da portaria e vale para as três placas. Com a portaria fora do ar, mas a outra porta comunicando, as duas portas continuam se respeitando sozinhas.</div>
-<button>Salvar</button>
+<button class="so-tempos">Salvar</button>
 </form>
 </section>
 
@@ -64,11 +65,13 @@ function desenhar(e){
     const f=$('#formOp');
     f.tempoAbertura.value=p.cfg.tempoAbertura;f.tempoAlarme.value=p.cfg.tempoAlarme;f.alarmeForcada.value=p.cfg.alarmeForcada;
     opPreenchido=true}
+  $('#formOp').querySelectorAll('input').forEach(i=>i.disabled=!e.conta.permissoes.tempos);
   opVisto=tempos;  // mesmo com o formulário mexido: o aviso compara com o valor atual da placa
   const c=e.contas;
   $('#contasInfo').innerHTML=linha('Cópia da portaria',c.total+' conta(s) · '+
     (c.atualizada?pill('atualizada','ok'):c.portariaConhecida?pill('atualizando...','aviso'):pill('portaria sem comunicação','perigo')))+
-    (c.lista?c.lista.map(x=>linha(x.nome,x.admin?pill('admin','aviso'):pill('usuário'))).join(''):'')}
+    (c.lista?c.lista.map(x=>linha(x.nome,x.admin?pill('admin','aviso'):pill('usuário')+' '+
+      (Object.keys(x.permissoes).filter(k=>x.permissoes[k]).join(', ')||'só vê'))).join(''):'')}
 
 $('#btnAbrir').onclick=()=>acao('/api/abrir');
 ciclo();

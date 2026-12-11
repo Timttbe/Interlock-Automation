@@ -64,7 +64,7 @@ void portaJson(JsonEscritor& j, Papel papel, unsigned long agora) {
 
 void tratarAbrir() {
   String usuario;
-  if (!exigirLogin(&usuario)) return;
+  if (!exigirPermissao(PODE_ABRIR, &usuario)) return;
   String porta = servidor.arg("porta");
   if (porta != "A" && porta != "B") return responderErro("Porta inválida.");
   Papel papel = porta == "A" ? Papel::PORTA_A : Papel::PORTA_B;
@@ -76,7 +76,7 @@ void tratarAbrir() {
 
 void tratarBypass() {
   String usuario;
-  if (!exigirLogin(&usuario)) return;
+  if (!exigirPermissao(PODE_BYPASS, &usuario)) return;
   bool ligar = servidor.arg("ligar") == "1";
   definirBypassDaPagina(ligar, usuario.c_str());
   responderOk(ligar ? "Bypass ligado" : "Bypass desligado");
@@ -116,11 +116,27 @@ void responder(const String& erro, const String& mensagem) {
   }
 }
 
+// Cada caixa marcada da página vem como "1"; sem o campo, a permissão fica de fora.
+uint8_t permissoesDoPedido() {
+  uint8_t p = 0;
+  for (uint8_t i = 0; i < NUM_PERMISSOES; i++) {
+    if (servidor.arg(NOMES_PERMISSOES[i]) == "1") p |= 1 << i;
+  }
+  return p;
+}
+
 void tratarCriarConta() {
   String admin;
   if (!exigirAdmin(&admin)) return;
   String nome = nomeDoPedido();
-  responder(criarConta(nome, servidor.arg("senha"), admin), "Conta \"" + nome + "\" criada.");
+  responder(criarConta(nome, servidor.arg("senha"), permissoesDoPedido(), admin), "Conta \"" + nome + "\" criada.");
+}
+
+void tratarPermissoesDaConta() {
+  String admin;
+  if (!exigirAdmin(&admin)) return;
+  String nome = nomeDoPedido();
+  responder(definirPermissoes(nome, permissoesDoPedido(), admin), "Permissões de \"" + nome + "\" salvas.");
 }
 
 void tratarApagarConta() {
@@ -179,6 +195,7 @@ void registrarRotas(WebServer& s) {
   s.on("/api/contas/criar", HTTP_POST, tratarCriarConta);
   s.on("/api/contas/apagar", HTTP_POST, tratarApagarConta);
   s.on("/api/contas/senha", HTTP_POST, tratarSenhaDaConta);
+  s.on("/api/contas/permissoes", HTTP_POST, tratarPermissoesDaConta);
 }
 
 }  // namespace portaria

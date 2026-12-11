@@ -112,8 +112,15 @@ void JUNTA(INSTANCIA, _gravarOperacaoV1)(int abertura) {
 }
 // Contas, para o cenário de cópia da portaria para as portas
 bool JUNTA(INSTANCIA, _criarConta)(const char* nome, const char* senha) {
-  return INSTANCIA::criarConta(nome, senha, "simulador").isEmpty();
+  return INSTANCIA::criarConta(nome, senha, INSTANCIA::TODAS_PERMISSOES, "simulador").isEmpty();
 }
+bool JUNTA(INSTANCIA, _definirPermissoes)(const char* nome, int permissoes) {
+  return INSTANCIA::definirPermissoes(nome, permissoes, "simulador").isEmpty();
+}
+int JUNTA(INSTANCIA, _permissoes)(const char* nome) { return INSTANCIA::permissoesDaConta(nome); }
+// A cópia das contas como a portaria manda, e a porta recebendo uma (cenário da portaria na 8.0.3).
+void JUNTA(INSTANCIA, _mensagemContas)(char* saida, int n) { strlcpy(saida, INSTANCIA::contasParaMensagem().c_str(), n); }
+bool JUNTA(INSTANCIA, _receberContas)(const char* dados) { return INSTANCIA::contasDaMensagem(dados); }
 bool JUNTA(INSTANCIA, _apagarConta)(const char* nome) { return INSTANCIA::apagarConta(nome, "simulador").isEmpty(); }
 bool JUNTA(INSTANCIA, _definirSenha)(const char* nome, const char* senha) {
   return INSTANCIA::definirSenha(nome, senha, "simulador").isEmpty();

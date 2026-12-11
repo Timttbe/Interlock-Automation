@@ -58,7 +58,8 @@ static const char CSS_COMUM[] = R"CSS(
 html,body{background:var(--lateral)}
 body{margin:0;color:var(--texto);font:14px/1.5 "Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 body:not(.logado) .app{display:none}
-body:not(.admin) .so-admin{display:none!important}
+body:not(.admin) .so-admin,body:not(.pode-abrir) .so-abrir,body:not(.pode-bypass) .so-bypass,
+body:not(.pode-tempos) .so-tempos,body:not(.pode-reiniciar) .so-reiniciar,body.pode-tempos .so-sem-tempos{display:none!important}
 a{color:var(--info)}
 ::selection{background:var(--ouroFundo)}
 .logo{display:block;height:28px;width:auto}
@@ -145,6 +146,7 @@ input[type=file]{height:auto;padding:6px;cursor:pointer;color:var(--mudo)}
 input[type=file]::file-selector-button{font:inherit;font-size:13px;font-weight:500;height:30px;margin-right:10px;padding:0 12px;border:1px solid var(--borda);border-radius:8px;background:var(--card2);color:var(--texto);cursor:pointer}
 label.check{display:flex;align-items:center;gap:8px;margin-top:14px}
 label.check input{display:inline;width:16px;height:16px;margin:0;accent-color:var(--ouro)}
+.permissoes{display:flex;flex-wrap:wrap;gap:2px 14px}.permissoes label.check{margin-top:6px;font-size:13px}
 .faixa{padding:10px 14px;border-radius:10px;margin-bottom:8px;font-size:14px;border:1px solid}
 .faixa.aviso{background:var(--ouroFundo);color:var(--ouroTexto);border-color:var(--ouroBorda)}
 .faixa.perigo{background:var(--perigoFundo);color:var(--perigo);border-color:var(--perigoBorda)}
@@ -328,7 +330,7 @@ static const char SECOES_COMUNS[] = R"HTML(
 
 <section data-pagina="sistema" hidden>
 <div class="cabeca"><div><h1>Sistema</h1><p>Placas do conjunto, firmware e manutenção.</p></div>
-<div class="acoes"><button class="sec" id="btnReiniciar">Reiniciar esta placa</button></div></div>
+<div class="acoes"><button class="sec so-reiniciar" id="btnReiniciar">Reiniciar esta placa</button></div></div>
 <div class="pilha">
 <div class="card"><h3>Placas do sistema</h3><div class="rolagem"><table class="tabela">
 <thead><tr><th>Placa</th><th>Situação</th><th>IP</th><th>Sinal</th><th>Firmware</th><th>Ligada há</th></tr></thead>
@@ -471,6 +473,7 @@ function desenharComum(e){
   document.title=e.nome+' · Interlock';
   document.body.classList.add('logado');
   document.body.classList.toggle('admin',e.conta.admin);
+  for(const k in e.conta.permissoes)document.body.classList.toggle('pode-'+k,e.conta.permissoes[k]);
   const ini=e.conta.nome.replace(/[^a-z0-9]/gi,'').slice(0,2).toUpperCase();
   $('#avatar').textContent=ini;$('#avatarCelular').textContent=ini;
   $('#quem').innerHTML='<b>'+esc(e.conta.nome)+'</b><span>'+esc(e.nome)+'</span>';

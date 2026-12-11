@@ -24,6 +24,8 @@ void iniciarAcesso();  // antes do servidor começar: cabeçalhos e rotas de log
 // Para as rotas: confere a sessão (e o nível). Se não puder, já responde 401/403 e devolve false.
 bool exigirLogin(String* nome = nullptr, Nivel* nivel = nullptr);
 bool exigirAdmin(String* nome = nullptr);
+// Como exigirLogin, e a conta precisa ter a permissão (Permissao, contas.h; o admin tem todas).
+bool exigirPermissao(uint8_t permissao, String* nome = nullptr);
 // Sem responder nada: a sessão é de admin, ou o pedido traz usuário e senha de admin (curl).
 bool adminNoPedido();
 
