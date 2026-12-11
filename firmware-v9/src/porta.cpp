@@ -259,10 +259,11 @@ void tratarLiberar(const char* dados, unsigned long agora) {
   Origem origem = campoOrigem(dados);
   // ref: a mensagem desta porta mais nova que a portaria tinha ao decidir. Se ela saiu daqui há mais
   // de PRAZO_LIBERACAO_MS, ou antes da última resolução desta porta (refMinima), o comando chegou
-  // tarde: a portaria pode já ter soltado a outra porta.
+  // tarde: a portaria pode já ter soltado a outra porta. Ainda liberada, é a mesma passagem: o "abrir" só
+  // renova (o porteiro apertou junto com o pedido da própria porta), como na 8.0.3.
   uint32_t ref = campoSemSinal(dados, "ref");
-  Motivo motivo = ref > refMinima && seqRecente(ref, PRAZO_LIBERACAO_MS, agora) ? vetoLocal(comBypass, agora)
-                                                                                 : Motivo::COMANDO_ATRASADO;
+  bool aTempo = seqRecente(ref, PRAZO_LIBERACAO_MS, agora) && (ref > refMinima || est.liberada);
+  Motivo motivo = aTempo ? vetoLocal(comBypass, agora) : Motivo::COMANDO_ATRASADO;
   bool ok = motivoLibera(motivo);
   if (ok) liberar(origem, comBypass, agora);
   resolver(id, motivo);  // antes da resposta: ela já sai com o seq de depois da resolução

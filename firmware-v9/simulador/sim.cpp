@@ -1589,6 +1589,22 @@ void cenarioComandoIncertoTempoLongo() {
   confere(liberada(PB) && maiorSobreposicao == 0, "66 s: passou o tempo de abertura da A; a B abre");
 }
 
+void cenarioBotaoNaLiberacaoPropria() {
+  titulo("A abre pelo facial e o porteiro aperta A antes de saber: o \"abrir\" renova, não volta como atrasado");
+  reiniciarTudo();
+  calarEstadoDe = PA;  // o estado "liberada" da A ainda não chegou à portaria
+  calarEstadoPara = PORTARIA;
+  acionar(PA, FACIAL);
+  confere(liberada(PA), "a A abriu pelo facial");
+  size_t m = marca(PORTARIA);
+  acionar(PORTARIA, BOTAO_A);
+  rodar(300);
+  calarEstadoDe = calarEstadoPara = -1;
+  confere(liberada(PA) && !logTem(PORTARIA, "atrasado", m), "a A aceita o \"abrir\" como renovação");
+  rodar(1500);
+  confere(!liberada(PB) && maiorSobreposicao == 0, "a B segue travada");
+}
+
 int main(int argc, char** argv) {
   // simulador <n> [-v]: roda o cenário n (placas recém-ligadas); sem n, mostra quantos são.
   void (*cenarios[])() = {
@@ -1606,7 +1622,8 @@ int main(int argc, char** argv) {
       cenarioAlarmeReinicia, cenarioAlarmeFechouSemAviso, cenarioCopiaDeOutroIp, cenarioFlashFalha,
       cenarioPortaReiniciaNaPassagem, cenarioPortariaReiniciaDurantePedido, cenarioCanalMudaDurantePassagem,
       cenarioCadaCaminhoSozinho, cenarioFacialAtivoNoBoot,
-      cenarioLiberadaPorMaisTempo, cenarioLiberadaPorMaisTempoSemPortaria, cenarioComandoIncertoTempoLongo};
+      cenarioLiberadaPorMaisTempo, cenarioLiberadaPorMaisTempoSemPortaria, cenarioComandoIncertoTempoLongo,
+      cenarioBotaoNaLiberacaoPropria};
   int total = sizeof(cenarios) / sizeof(cenarios[0]);
   if (argc < 2) {
     printf("%d\n", total);

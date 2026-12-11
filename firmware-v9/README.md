@@ -168,7 +168,7 @@ registro estragado, texto comprido, falha da flash, gravação que falha no meio
 Precisa de gcc e g++ no PATH (MSYS2/MinGW). O ambiente liga tudo estático (`scripts/testes_pc.py`) para
 não depender das DLLs do compilador.
 
-O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 54 cenários, e serve as
+O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 55 cenários, e serve as
 páginas para ver sem placa nenhuma.
 
 Antes de gravar nas placas: compile os dois ambientes, rode os testes, rode o simulador com os dois perfis
@@ -202,6 +202,9 @@ projetos está no documento dela: [esp32-32e-2ch](docs/hardware/esp32-32e-2ch.md
       novo, inclusive 12 ou 13. Este é o teste que decide se a v9 vai para campo; senão, fica a 8.0.3.
 - [ ] **Busca de redes da página (9.0.0):** com uma porta liberada, "Procurar redes" na página de uma porta não
       deixa a portaria sem notícia dela, e o registro não mostra o ESP-NOW reiniciando.
+- [ ] **Wi-Fi fraco (9.0.0):** com a placa a uns -80 dBm, desligar e religar o roteador: ela volta a
+      associar (até 10 s por tentativa no mesmo canal) e o ESP-NOW segue durante a associação. Depois de 24 h,
+      a memória (mínimo e maior bloco) na página continua parecida com a da primeira hora.
 - [ ] **Roteador sem DHCP (9.0.0):** com o DHCP do roteador desligado, a placa associa, espera 15 s e procura
       de novo, com o ESP-NOW funcionando entre as placas.
 - [ ] **Porta forçada (9.0.0):** abrir sem liberação, e com a botoeira de emergência, dá o alarme na portaria
@@ -327,6 +330,10 @@ Mantenha as placas em caixa fechada e reavalie antes de uma produção em série
 | 8.0.3 | Igual à 8.0.0 | Iguais: pode ir pela rede (OTA). Protocolo igual: convive com a 8.0.0 |
 | 9.0.0 | Igual à 8.0.0 | Iguais: pode ir pela rede (OTA). Protocolo compatível: campos a mais que a 8.0.x ignora (`res` e `tab` no estado da porta, `ip` no estado de todas) |
 
+Da 8.0.3 para a 9.0.0, atualize a portaria primeiro: uma portaria 8.0.3 mostra "motivo desconhecido" para a
+recusa nova (13) de uma porta 9.0.0. No primeiro boot da 9.0.0 a placa ainda não tem o canal salvo e procura o
+roteador a partir do canal 1 (alguns segundos a mais, uma vez).
+
 Use a mesma versão nas 3 placas. Misturar só vale por pouco tempo, durante a atualização (uma placa de cada
 vez), e só entre versões que a tabela diz que convivem. As mensagens mudaram durante a 8.0.0 (`ref`, `cmd`,
 `vel` e `sc`), antes de qualquer placa ir para campo. Uma mudança que uma versão velha entenderia pela metade
@@ -436,6 +443,15 @@ Revisão do Codex das correções da noite:
 - "Procurar redes" é recusado com uma porta liberada, aberta ou em alarme, e fica 120 ms por canal (eram
   300): menos tempo com o rádio fora do canal das outras placas.
 - Texto do motivo 13: "pode estar aberta ou destravada".
+
+Revisão do Kiro (Opus) contra a 8.0.3, com o roteador no ar:
+- O "abrir" do porteiro que chega com a porta já liberada pelo pedido dela (os dois juntos) renova a
+  liberação, como na 8.0.3; antes voltava "o comando chegou atrasado" com a porta aberta (cenário 54). Com a
+  porta já travada de novo, segue recusado.
+- Associação no mesmo canal: até 10 s por tentativa, com o ESP-NOW funcionando (antes 3 s e o ESP-NOW
+  parado; a 8.0.3 dava 15 s). Num canal novo continuam 3 s.
+- Quadros ESP-NOW de outros aparelhos (sem "ITL1|") nem entram na fila; o aviso de perdas do ESP-NOW só
+  aparece a partir de 100.
 
 Achados de uma revisão da 8.0.3 (Codex, Kiro, simulador), conferidos no código:
 - Bypass desligado volta a valer na hora, também para as portas liberadas com ele: com as duas liberadas e

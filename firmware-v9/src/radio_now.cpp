@@ -34,6 +34,7 @@ bool avisouNow = false, iniciouNow = false, avisouPerdas = false;
 
 void recebeuNow(const esp_now_recv_info_t* info, const uint8_t* dados, int n) {
   if (!info || !info->rx_ctrl || n <= 0 || n > static_cast<int>(TAM_ESP_NOW)) return;
+  if (n < 5 || memcmp(dados, "ITL1|", 5) != 0) return;  // ESP-NOW de outros aparelhos: nem entra na fila
   Quadro q;
   q.em = millis();
   q.n = n;
@@ -100,7 +101,9 @@ void atualizarEspNow(unsigned long agora) {
     return;
   }
   // Um quadro velho na fila (laço parado mais de 250 ms) é comum com a página aberta: soma e avisa por hora.
-  if (perdasNow.load() && (!avisouPerdas || agora - perdasAvisadasEm >= AVISO_MS)) {
+  // Algumas perdas por hora com a página aberta são o normal: só avisa a partir de 100 (o registro guarda
+  // uns 1000 eventos).
+  if (perdasNow.load() >= 100 && (!avisouPerdas || agora - perdasAvisadasEm >= AVISO_MS)) {
     avisouPerdas = true;
     perdasAvisadasEm = agora;
     registrar("ESP-NOW: %lu quadros perdidos localmente", static_cast<unsigned long>(perdasNow.exchange(0)));
