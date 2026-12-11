@@ -168,7 +168,7 @@ registro estragado, texto comprido, falha da flash, gravação que falha no meio
 Precisa de gcc e g++ no PATH (MSYS2/MinGW). O ambiente liga tudo estático (`scripts/testes_pc.py`) para
 não depender das DLLs do compilador.
 
-O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 46 cenários, e serve as
+O [simulador](simulador/README.md) roda o firmware inteiro das 3 placas no PC, em 51 cenários, e serve as
 páginas para ver sem placa nenhuma.
 
 Antes de gravar nas placas: compile os dois ambientes, rode os testes, rode o simulador com os dois perfis
@@ -424,6 +424,10 @@ Revisão do Kiro (Opus) das correções da noite:
 - Os 15 s de espera pelo DHCP contam do fim da associação, não do começo da busca.
 - A busca de redes da página também segura os envios do ESP-NOW (antes ele reiniciava várias vezes nela).
 - WiFi.begin recusado fica no registro, uma vez por sequência de recusas.
+- Simulador: 5 cenários novos propostos pelo Kiro (GPT), que já passavam: porta que reinicia liberada e aberta,
+  portaria que reinicia no meio de um pedido, roteador voltando em outro canal no meio de uma passagem, cada
+  caminho (UDP ou ESP-NOW) sozinho, placa que liga com o facial acionado. O 45 também reinicia a porta
+  isolada e confere que a regra gravada vale.
 
 Achados de uma revisão da 8.0.3 (Codex, Kiro, simulador), conferidos no código:
 - Bypass desligado volta a valer na hora, também para as portas liberadas com ele: com as duas liberadas e

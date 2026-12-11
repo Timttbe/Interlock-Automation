@@ -1396,6 +1396,117 @@ void cenarioFlashFalha() {
   m = marca(PA);
   rodar(61000);
   confere(logTem(PA, "Regra sem comunicação gravada na flash", m), "a flash voltou: a regra é gravada");
+  placas[PA].wifi = false;  // reinicia isolada: só a flash sabe da regra
+  radioNow = false;
+  desligar(PA);
+  rodar(100);
+  carregar(PA, &I_PORTA_A_R);
+  rodar(36000);  // passa a espera de 35 s de quem nunca ouviu a outra porta
+  acionar(PA, FACIAL);
+  confere(liberada(PA), "reiniciada e isolada, a A abre pela regra \"liberar\" gravada");
+}
+
+void cenarioPortaReiniciaNaPassagem() {
+  titulo("A reinicia liberada e aberta: volta travada, a B segue bloqueada e o alarme rápido toca");
+  reiniciarTudo();
+  acionar(PA, FACIAL);
+  porta(PA, true);
+  rodar(300);
+  confere(liberada(PA), "A liberada e aberta");
+  desligar(PA);
+  rodar(100);
+  carregar(PA, &I_PORTA_A_R);
+  rodar(300);
+  confere(!liberada(PA), "a A volta com o relé travado");
+  acionar(PB, FACIAL);
+  confere(!liberada(PB), "a B segue bloqueada pela A aberta");
+  rodar(3500);
+  confere(buzzer(PA), "A aberta sem liberação depois do reinício: alarme rápido");
+  porta(PA, false);
+  rodar(1500);
+  acionar(PB, FACIAL);
+  confere(liberada(PB) && !buzzer(PA) && maiorSobreposicao == 0, "a A fechou: a B abre e o alarme acaba");
+}
+
+void cenarioPortariaReiniciaDurantePedido() {
+  titulo("A portaria reinicia no meio de um pedido da A (resposta perdida): a A não abre, e a B abre depois");
+  reiniciarTudo();
+  reterRespostaA = true;
+  size_t m = marca(PA);
+  acionar(PA, FACIAL);
+  carregar(PORTARIA, &I_PORTEIRO_R);
+  rodar(1500);
+  confere(!liberada(PA), "a A não abre sem a resposta");
+  confere(logTem(PA, "não respondeu", m), "a A registra que a portaria não respondeu");
+  reterRespostaA = false;
+  rodar(6000);
+  acionar(PB, FACIAL);
+  confere(liberada(PB) && maiorSobreposicao == 0, "a portaria nova libera a B; nunca as duas");
+}
+
+void cenarioCanalMudaDurantePassagem() {
+  titulo("O roteador volta em outro canal com a A aberta, e as placas mudam uma de cada vez: a B não abre antes");
+  reiniciarTudo();
+  acionar(PA, FACIAL);
+  porta(PA, true);
+  rodar(300);
+  roteador = false;
+  rodar(1000);
+  roteador = true;
+  canalRoteador = 11;
+  placas[PORTARIA].canal = 11;
+  rodar(6000);
+  acionar(PB, FACIAL, 900);
+  confere(!liberada(PB), "só a portaria no canal novo: a B ouve a A aberta pelo canal velho");
+  placas[PA].canal = 11;
+  rodar(6000);
+  acionar(PB, FACIAL, 900);
+  confere(!liberada(PB), "a B sozinha no canal velho: lembra que a A estava aberta");
+  placas[PB].canal = 11;
+  porta(PA, false);
+  rodar(2000);
+  acionar(PB, FACIAL, 900);
+  confere(liberada(PB) && maiorSobreposicao == 0, "todas no canal novo e a A fechada: a B abre");
+}
+
+void cenarioCadaCaminhoSozinho() {
+  titulo("Só o ESP-NOW e depois só o UDP: cada caminho sozinho dá conta do uso normal");
+  reiniciarTudo();
+  perda = 1.0;  // todo UDP perdido
+  unsigned nowAntes = recebidosNow;
+  acionar(PA, FACIAL, 900);
+  confere(liberada(PA), "sem UDP, a A abre pelo ESP-NOW");
+  porta(PA, true);
+  rodar(500);
+  porta(PA, false);
+  rodar(6000);
+  confere(!buzzer(PA) && recebidosNow > nowAntes, "passagem normal, sem alarme");
+  perda = 0.0;
+  perdaNow = 1.0;  // todo ESP-NOW perdido
+  unsigned udpAntes = recebidosUdp;
+  acionar(PB, FACIAL, 900);
+  confere(liberada(PB) && recebidosUdp > udpAntes && maiorSobreposicao == 0, "sem ESP-NOW, a B abre pelo UDP");
+}
+
+void cenarioFacialAtivoNoBoot() {
+  titulo("A liga com o facial acionado: não abre sozinha, registra a entrada presa e volta a funcionar");
+  reiniciarTudo();
+  placas[PA].entrada[FACIAL] = 0;
+  desligar(PA);
+  rodar(100);
+  carregar(PA, &I_PORTA_A_R);
+  size_t m = marca(PA);
+  bool abriu = false;
+  for (int k = 0; k < 220; k++) {
+    rodar(50);
+    abriu = abriu || liberada(PA);
+  }
+  confere(!abriu, "a entrada já acionada ao ligar não libera a porta");
+  confere(logTem(PA, "\"facial\" acionado há mais de", m), "a entrada presa vai para o registro");
+  placas[PA].entrada[FACIAL] = 1;
+  rodar(300);
+  acionar(PA, FACIAL);
+  confere(liberada(PA) && maiorSobreposicao == 0, "soltou e acionou de novo: a A abre");
 }
 
 int main(int argc, char** argv) {
@@ -1412,7 +1523,9 @@ int main(int argc, char** argv) {
       cenarioSumiuNaPassagem, cenarioEntradaPresa, cenarioPortariaSomeNoPedido, cenarioBotaoDuasVezes,
       cenarioIpComEspNowNaFrente, cenarioForcadaDepoisLiberada, cenarioCedeuEEmpurrou, cenarioComandoIncerto,
       cenarioSoABSabia, cenarioPortariaReiniciaSemAPorta, cenarioRecusaNaoSolta,
-      cenarioAlarmeReinicia, cenarioAlarmeFechouSemAviso, cenarioCopiaDeOutroIp, cenarioFlashFalha};
+      cenarioAlarmeReinicia, cenarioAlarmeFechouSemAviso, cenarioCopiaDeOutroIp, cenarioFlashFalha,
+      cenarioPortaReiniciaNaPassagem, cenarioPortariaReiniciaDurantePedido, cenarioCanalMudaDurantePassagem,
+      cenarioCadaCaminhoSozinho, cenarioFacialAtivoNoBoot};
   int total = sizeof(cenarios) / sizeof(cenarios[0]);
   if (argc < 2) {
     printf("%d\n", total);
